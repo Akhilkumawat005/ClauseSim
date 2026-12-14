@@ -19,43 +19,41 @@
 ClauseSim follows a strict **Compiler → Typed AST → Deterministic Engine → Safe-DOM Visualizer** pipeline so AI/parsing never executes unverified math or logic:
 
 ```mermaid
-flowchart TD
-  subgraph L1["1. Browser Workbench (Zero-Dependency ES Modules)"]
-    direction LR
-    PDF["pdfExtractor.ts (.txt/.md/.pdf + PII Scrub)"]
-    UI["app.ts (Sliders, Docks, Redlines)"]
+flowchart LR
+  subgraph S1["1. Browser Workbench"]
+    direction TB
+    PDF["pdfExtractor.ts (File Drop + PII Scrub)"]
+    UI["app.ts + dom.ts (Zero innerHTML)"]
     GRAPH["graph.ts (Pan/Zoom FSM + Blast Radius)"]
-    DOM["dom.ts (Safe DOM, Zero innerHTML)"]
     PDF --> UI
-    UI --> DOM
-    GRAPH --> DOM
+    UI --> GRAPH
   end
 
-  subgraph L2["2. Node.js v24 HTTP & Security Layer (server/src/index.ts)"]
-    direction LR
-    SEC["Security Gate (CSP, Same-Origin 403, 100KB Cap, 429 Limit)"]
-    TS["Static & TS Server (stripTypeScriptTypes ESM)"]
-    SEC --- TS
+  subgraph S2["2. Node 24 HTTP Gate"]
+    direction TB
+    SEC["index.ts (CSP, 403, 100KB, 429)"]
+    TS["stripTypeScriptTypes() ESM"]
+    TS --> SEC
   end
 
-  subgraph L3["3. Compiler & Strict Typed Schema"]
-    direction LR
-    COMP["compiler.ts (Heuristic / Optional Gemini 4)"]
-    AST["shared/schema.ts (ContractAST + ExprNode <= 32)"]
-    COMP -->|"Validate & Ground Citations"| AST
+  subgraph S3["3. Compiler & Typed AST"]
+    direction TB
+    COMP["compiler.ts (Heuristic / Gemini 4)"]
+    AST["schema.ts (ContractAST <= 32)"]
+    COMP --> AST
   end
 
-  subgraph L4["4. Deterministic Rule Engine & Statutory Layer"]
-    direction LR
-    ENG["engine.ts (Evaluator, FSM, Model Checker, 2D Sweep, Goal-Seek)"]
-    STAT["shared/statutes.ts (CA, NY, EU, India 1872)"]
+  subgraph S4["4. Deterministic Engine"]
+    direction TB
+    STAT["statutes.ts (CA, NY, EU, IN)"]
+    ENG["engine.ts (Eval, FSM, 2D, SafePath)"]
     STAT --> ENG
   end
 
-  L1 -->|"POST /compile, /evaluate, /sweep2d, /goalseek"| L2
-  L2 --> L3
-  L3 --> L4
-  L4 -->|"Ledger, Trace, State Path & Anomalies"| L1
+  UI -->|"POST /compile, /evaluate, /sweep2d, /goalseek"| SEC
+  SEC --> COMP
+  AST --> ENG
+  ENG -.->|"Ledger, Trace, State Path & Anomalies"| UI
 ```
 
 ### Architectural Layers
