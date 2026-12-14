@@ -1,0 +1,18 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Dependencies & build artifacts
+node_modules/
+dist/
+coverage/
+*.log
+
+# IDE & OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

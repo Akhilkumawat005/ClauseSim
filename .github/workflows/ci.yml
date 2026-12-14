@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Run unit and security tests
+        run: npm test
+
+      - name: Verify client TypeScript stripping and zero innerHTML
+        run: |
+          node --input-type=module << 'EOF'
+          import fs from 'node:fs';
+          import { stripTypeScriptTypes } from 'node:module';
+          import { spawnSync } from 'node:child_process';
+
+          const files = [
+            'shared/schema.ts',
+            'shared/statutes.ts',
+            'client/src/dom.ts',
+            'client/src/pdfExtractor.ts',
+            'client/src/graph.ts',
+            'client/src/app.ts',
+          ];
+
+          for (const file of files) {
+            const raw = fs.readFileSync(file, 'utf8');
+            if (raw.includes('innerHTML')) {
+              console.error(`Security check failed: ${file} contains innerHTML`);
+              process.exit(1);
+            }
+            const js = stripTypeScriptTypes(raw, { mode: 'strip' });
+            const res = spawnSync('node', ['--check', '--input-type=module'], {
+              input: js,
+              encoding: 'utf8',
+            });
+            if (res.status !== 0) {
+              console.error(`Syntax check failed for ${file}:\n${res.stderr}`);
+              process.exit(1);
+            }
+            console.log(`${file}: SYNTAX OK & ZERO innerHTML`);
+          }
+          EOF
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

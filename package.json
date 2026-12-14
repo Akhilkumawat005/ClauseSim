@@ -1,0 +1,16 @@
+{
+  "name": "clausesim",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Executable Contract & Policy Simulator with deterministic AST rule engine and interactive state-machine visualizer",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node server/src/index.ts",
+    "dev": "node --watch server/src/index.ts",
+    "test": "node --test server/src/engine.test.ts",
+    "test:e2e": "node server/src/e2e.smoke.ts"
+  }
+}

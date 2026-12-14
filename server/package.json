@@ -1,0 +1,10 @@
+{
+  "name": "clausesim-server",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.ts",
+    "dev": "node --watch src/index.ts",
+    "test": "node --test src/engine.test.ts"
+  }
+}
