@@ -1,86 +1,202 @@
 # ClauseSim — Executable Contract & Policy Simulator
 
-**ClauseSim** compiles legal agreements and policy documents into an **interactive, deterministic finite state machine (FSM) and typed rule AST**. Instead of static text summaries, users manipulate live *"What-If"* sliders to watch governing clauses light up, inspect exact itemized formulas, and expose cross-clause contradictions, temporal deadlocks, and predatory penalty cliffs.
+**ClauseSim** compiles static legal agreements and policy documents into an **interactive, deterministic finite state machine (FSM) and typed rule AST**. Instead of producing passive AI text summaries that miss cross-clause interactions (such as *Clause 4.2* colliding with *Clause 11.8*), ClauseSim lets you drag live *"What-If"* sliders to watch governing clauses light up, inspect exact itemized equations, and automatically detect contradictions, temporal deadlocks, and predatory penalty cliffs.
 
-> **Disclaimer:** ClauseSim is a deterministic simulation tool for educational and pre-negotiation analysis only. It does **not** constitute legal advice.
-
----
-
-## Core Architecture
-
-- **Zero External npm Dependencies:** Runs directly on **Node.js v24+** using native TypeScript execution (`node:http`, `node:test`, `node:module` `stripTypeScriptTypes`) and browser Web APIs.
-- **Typed Expression AST (`shared/schema.ts`):** Every guard condition and financial formula is represented as a strict `ExprNode` tree (`literal`, `var`, `unary`, `binary`, `if`) — never `eval()`.
-- **Deterministic Backend Engine (`server/src/engine.ts`):** Evaluates clauses, traverses the FSM, verifies citation offsets, runs bounded model checking (`<= 10,000` states), sweeps 2D penalty grids, simulates multi-step cure timelines, and solves Goal-Seek safe paths.
-- **Dual-Mode Compiler (`server/src/compiler.ts`):** Built-in zero-key deterministic legal AST parser with optional **Gemini 4 Hydrogen** structured extraction (`GEMINI_API_KEY`).
-- **CSP-Hardened Workbench UI (`client/`):** Safe DOM builder (`createElement` / `createElementNS` + `textContent`, zero `innerHTML`) with interactive pan/zoom/drag state graph, 2D SVG heatmap, timeline bar, redline diffing, and print-ready brief.
+> **Not Legal Advice:** ClauseSim is a deterministic rule-AST simulation tool for educational and pre-negotiation risk analysis only. It does **not** constitute legal advice or create an attorney-client relationship. Consult qualified counsel before signing or disputing any legal agreement.
 
 ---
 
-## 12 Implemented Features
+## Why ClauseSim?
 
-1. **Live Redline & Counter-Proposal Diff:** Predefined Fair Counter-Proposal presets on trap clauses + one-click **Generate Redline Email** citing exact clause IDs, dollar savings, and resolved anomalies.
-2. **Print-Ready Legal Risk Brief:** Dedicated `@media print` brief embedding contract metadata, disclaimer, inline SVG state graph, itemized `resolvedEquation` ledger, redlines, and anomaly witness scenarios.
-3. **2D Penalty Cliff Heatmap:** Bounded `12x12` parameter sweep (`POST /api/sweep2d`) with **1D Curve | 2D Heatmap** toggle, hover tooltips, cliff highlights, and click-to-jump-to-state.
-4. **Multi-Step Timeline & Cure-Window Mode:** Ordered timeline evaluation (`evaluateTimeline`) with daily compounding penalties and temporal deadlock detection (e.g., cure window shorter than certified-mail delivery lead time).
-5. **Clause Blast-Radius Highlighting:** Clicking any node or clause highlights upstream input variables and downstream impacted states/edges/clauses while dimming unrelated elements.
-6. **Strict Citation Grounding with Offsets:** Post-compile verifier confirming `sourceText.slice(start, end) === sourceQuote` and numeric AST literal grounding, flagging mismatches with an **Ungrounded Citation** warning badge.
-7. **Jurisdiction & Statutory Override Layer (`shared/statutes.ts`):** Static legal overlays for `None (Contract Only)`, `California`, `New York`, `EU Consumer`, and `Indian Contract Act (1872)` showing **Contractual** vs. **Enforceable Exposure** side-by-side.
-8. **Goal-Seek "Safe Path Finder":** Minimum normalized L1-distance solver (`POST /api/goalseek`) finding the smallest slider adjustments that keep exposure within a user-specified cap.
-9. **Side-by-Side Contract Comparison:** **Compare Mode** modal evaluating two agreements simultaneously against shared What-If sliders.
-10. **Client-Side File Drop (`.txt`, `.md`, `.pdf`):** Zero-dependency drag-and-drop file extraction with a `100 KB` text cap and `1 MB` PDF decompression bomb limit.
-11. **Zero-Dependency CDP E2E Smoke Suite (`server/src/e2e.smoke.ts`):** Native Node.js v24 WebSocket + Chrome DevTools Protocol test against headless Chrome/Edge.
-12. **Hardened Security & Privacy Controls:** Strict CSP (`style-src 'self'`, `script-src 'self'`), same-origin POST validation (`403`), `application/json` enforcement (`415`), prototype-pollution key stripping, per-IP rate limiting (`429`), `100 KB` body cap (`413`), client-side PII redaction, and safe telemetry.
+- **Deterministic Math & Logic (No Hallucinations):** Optional LLM extraction compiles text into a strict typed JSON/AST (`ExprNode`), while **all rule evaluation, financial formulas, and model checking run 100% deterministically** on the backend.
+- **Zero External npm Dependencies:** Runs natively on **Node.js v24+** (`node:http`, `node:test`, `node:module` `stripTypeScriptTypes`) and native browser Web APIs — zero `node_modules`, zero external font/CSS CDNs, and offline-ready out of the box.
+- **Security & Privacy First:** Strict Content Security Policy (`default-src 'self'`, `style-src 'self'`), zero `innerHTML` / `eval()`, local-first execution, and client-side PII redaction.
 
 ---
 
-## Built-In Contracts
+## Architecture
 
-| ID | Contract | Key Edge Cases Demonstrated |
+ClauseSim follows a strict **Compiler → Typed AST → Deterministic Engine → Safe-DOM Visualizer** pipeline so AI/parsing never executes unverified math or logic:
+
+```mermaid
+flowchart LR
+  subgraph Client["Browser Workbench (Zero-Dependency ES Modules)"]
+    UI["app.ts (Sliders, Scenarios, Docks, Redlines)"]
+    PDF["pdfExtractor.ts (.txt / .md / .pdf + PII Scrubber)"]
+    GRAPH["graph.ts (SVG/Node FSM + Blast Radius)"]
+    DOM["dom.ts (createElement + textContent, Zero innerHTML)"]
+    UI --> DOM
+    GRAPH --> DOM
+  end
+
+  subgraph Server["Node.js v24 HTTP Server (server/src/index.ts)"]
+    SEC["Security Gate (CSP, Same-Origin 403, 100KB Cap, Rate Limit 429)"]
+    TS["stripTypeScriptTypes() On-the-Fly ESM Server"]
+    COMP["compiler.ts (Offline Heuristic Parser / Optional Gemini 4 Hydrogen)"]
+    ENG["engine.ts (AST Interpreter, FSM, Model Checker, 2D Sweep, Goal-Seek)"]
+    STAT["shared/statutes.ts (CA, NY, EU, India 1872 Overrides)"]
+    AST["shared/schema.ts (ContractAST + ExprNode <= Depth 32)"]
+  end
+
+  PDF -->|"100KB Redacted Text"| SEC
+  UI -->|"POST /api/evaluate, /sweep2d, /goalseek, /compile"| SEC
+  SEC --> COMP
+  COMP -->|"Validated + Citation-Grounded AST"| AST
+  AST --> ENG
+  STAT --> ENG
+  ENG -->|"Ledger, Trace, Active State, Anomalies"| UI
+  ENG -->|"Active Path & Traversed Nodes"| GRAPH
+```
+
+### Architectural Layers
+
+1. **Contract-to-AST Compiler (`server/src/compiler.ts`):**
+   - Converts raw contract text (or `.txt`/`.md`/`.pdf` uploads scrubbed by `client/src/pdfExtractor.ts`) into a strict `ContractAST` containing typed variables, FSM `StateNode`s/`StateTransition`s, and `ClauseRule`s.
+   - Runs **offline by default** via `compileHeuristicContract`, or optionally via **Gemini 4 Hydrogen** (`GEMINI_API_KEY`, `15s` timeout), followed by `validateContractAST` (depth `<= 32`, rules `<= 200`, vars `<= 50`) and `verifyContractCitations` (`sourceSpan` + numeric literal grounding).
+2. **Deterministic Rule Engine & Solvers (`server/src/engine.ts`):**
+   - `evaluateContract`: Executes `ExprNode` trees without `eval()`, resolves Fair Counter-Proposal redlines, computes itemized `resolvedEquation` ledgers, traverses the FSM, and runs `evaluateTimeline`.
+   - `analyzeContract`, `sweep2D`, and `findSafePath`: Bounded within `MAX_SWEEP_STATES = 10,000` to prove contradictions, deadlocks, 2D penalty cliffs, and minimum-L1 safe slider paths.
+3. **Statutory Override Layer (`shared/statutes.ts`):**
+   - Evaluates active contractual effects against static statutory rules (`california`, `new_york`, `eu_consumer`, `india_contract_act`) to compute **Contractual Exposure** vs. **Enforceable Exposure** side-by-side.
+4. **Hardened Delivery & Safe-DOM UI (`server/src/index.ts`, `client/`):**
+   - Node.js v24 serves `.ts` modules directly via `stripTypeScriptTypes` under strict CSP (`default-src 'self'`, `style-src 'self'`), while `client/src/dom.ts` renders the entire 3-pane workbench and `@media print` brief using `createElement` / `createElementNS` + `textContent`.
+
+---
+
+## Core Architecture & Project Layout
+
+```text
+clausesim/
+├── shared/
+│   ├── schema.ts           # Strict typed ContractAST, ExprNode, Timeline, Sweep2D, SafePath schemas
+│   └── statutes.ts         # Static statutory overlays (CA, NY, EU Consumer, Indian Contract Act 1872)
+├── server/src/
+│   ├── index.ts            # Hardened Node 24 HTTP server, CSP headers, rate limiter, TS stripper
+│   ├── engine.ts           # Deterministic AST interpreter, FSM traverser, model checker, 2D sweep, Goal-Seek
+│   ├── compiler.ts         # Offline heuristic legal parser + optional Gemini 4 Hydrogen AST compiler
+│   ├── contracts.ts        # 4 built-in multi-clause contracts with redlines, timelines & grounded spans
+│   ├── engine.test.ts      # 16 unit & HTTP security tests (node:test)
+│   └── e2e.smoke.ts        # Zero-dependency headless Chrome/Edge CDP E2E smoke suite
+├── client/
+│   ├── index.html          # Shell + persistent muted legal disclaimer + print-brief mount
+│   ├── favicon.svg         # Vector brand icon
+│   └── src/
+│       ├── app.ts          # Linear/Vercel-style 3-pane workbench (safe DOM APIs only)
+│       ├── graph.ts        # Interactive pan/zoom/drag state-machine SVG/node canvas + print snapshot
+│       ├── dom.ts          # createElement / createElementNS + textContent helpers (zero innerHTML)
+│       ├── pdfExtractor.ts # Zero-dep .txt/.md/.pdf extractor with 100 KB text & 1 MB deflate caps
+│       └── styles.css      # Restrained dark theme, tabular numerals & @media print Risk Brief
+├── .github/workflows/ci.yml# Node 24 CI: unit tests, TS stripping, safe-DOM audit, Gitleaks secret scan
+├── Dockerfile              # node:24-alpine container (non-root USER node, healthcheck)
+├── render.yaml             # One-click Render Blueprint deployment config
+├── .env.example            # Optional HOST, PORT, TRUST_PROXY, GEMINI_API_KEY template
+├── SECURITY.md             # Threat model, built-in defenses & vulnerability reporting
+└── LICENSE                 # MIT License (Copyright 2026 Akhilesh Kumawat)
+```
+
+---
+
+## Implemented Features
+
+1. **Live Redline & Counter-Proposal Diff**
+   - Predefined **Fair Counter-Proposal** presets on built-in trap clauses (e.g., Lease *Clause 4.2* & *11.8*, Freelance *Clause 8.4* & *12.2*, SaaS *Clause 5.2* & *14.1*, Insurance *Clause 4.1*).
+   - Per-clause **Apply Fair Counter-Proposal / Revert Redline** toggles and a **Generate Redline Email** generator citing exact clause IDs, baseline vs. proposed wording, dollar exposure savings, and resolved anomalies.
+2. **Print-Ready Legal Risk Brief**
+   - **Print / Save PDF Brief** (`@media print`) renders contract metadata, non-legal-advice disclaimer, an embedded inline SVG state-machine diagram, itemized `resolvedEquation` ledger, active redline diffs, and all anomaly witness counterexamples.
+3. **2D Penalty Cliff Heatmap & 1D Sensitivity Curve**
+   - Bounded `12×12` grid sweep (`POST /api/sweep2d`, capped inside `MAX_SWEEP_STATES = 10,000`) with a **1D Curve | 2D Heatmap** toggle, X/Y variable selectors, hover tooltips, cliff cell outlines, and click-to-jump-to-state.
+4. **Multi-Step Timeline & Cure-Window Simulation**
+   - Evaluates ordered temporal sequences (`NoticeSent -> CureDeadline -> TerminationDate`), daily compounding accrual, and temporal cure-window deadlocks (e.g., 5-day cure expiring before 7-day certified-mail delivery lead time).
+   - Horizontal timeline SVG with `60px` horizontal padding and alternating top/bottom staggered labels with hover `<title>` tooltips.
+5. **Clause Blast-Radius Highlighting**
+   - Clicking any state node or clause card computes upstream input variables and downstream impacted states, transitions, and clauses, dimming unrelated nodes/edges and displaying a docked **Blast Radius** chip strip (`Esc` to clear).
+6. **Strict Citation Grounding with Character Offsets**
+   - Post-compile verifier checks `sourceText.slice(start, end) === sourceQuote` and verifies numeric literals in `conditionAST` / `formulaAST` appear within the cited span, flagging mismatches with an **Ungrounded Citation** warning badge.
+7. **Jurisdiction & Statutory Override Layer (`shared/statutes.ts`)**
+   - Live selector for **None (Contract Only)**, **California**, **New York**, **EU Consumer**, and **Indian Contract Act (1872)**.
+   - Displays **Contractual Exposure** and **Enforceable Exposure** side-by-side and stamps overridden terms with `STATUTE OVERRIDE` + statutory citations.
+8. **Goal-Seek "Safe Path Finder"**
+   - Minimum normalized L1-distance solver (`POST /api/goalseek`) finds the fewest/smallest slider adjustments that keep exposure at or below your target cap (or reports `"No safe path within bounds"`).
+9. **Side-by-Side Contract Comparison**
+   - **Compare** modal evaluates any two contracts simultaneously against shared What-If sliders, showing Contractual Exposure, Enforceable Exposure, Active Traps, and Worst-Case Delta.
+10. **Client-Side File Drop (`.txt`, `.md`, `.pdf`) & PII Redaction**
+    - Drag-and-drop file picker inside **+ Compile Contract** (`100 KB` extracted-text cap; zero-dependency browser PDF parser with `1 MB` `DecompressionStream('deflate')` cap and encrypted/scanned fallback notice).
+    - Local **Redact PII** scrubber (emails, phone numbers, SSN, PAN, Aadhaar, card numbers) + **Auto-redact PII before compile** toggle + live Offline vs. Cloud LLM privacy badge.
+11. **Linear/Vercel-Style Workbench UI & Shortcuts**
+    - Single-row command header with unified telemetry summary (`Contradictions · Traps · Deadlocks · States`), **Copy Link** (built-in contracts only), **Compare**, **Actions / Export ▾**, and **+ Compile Contract**.
+    - Left-pane **Quick Scenario** preset chips, proportional penalty/forfeiture/credit bar, and compact `?`-tooltip sliders.
+    - Right-pane **All | Triggered | Conflicts** filter chips, wrapped `key=value` trace binding chips, and a fixed-height scrollable AST JSON viewer with **Copy JSON**.
+    - Keyboard shortcuts: `Esc` closes modals/dropdowns or clears Blast Radius; `0` fits the state graph to view.
+12. **Zero-Dependency Headless Browser E2E Smoke Suite**
+    - `server/src/e2e.smoke.ts` uses Node.js v24 built-in `fetch` + `WebSocket` over Chrome DevTools Protocol (`--headless=new`) to verify SVG graph rendering, live slider exposure updates, statutory overrides, and zero console errors (cleanly skipping with exit `0` if Chrome/Edge is absent).
+
+---
+
+## Built-In Contract Library
+
+| ID | Agreement | Highlighted Interactions & Edge Cases |
 |---|---|---|
-| `residential-lease` | Apex Urban Lofts Residential Lease | Clause 4.2 (2-month break fee) + Clause 11.8 (`<60d` notice holdover & deposit forfeiture contradicting Clause 9.1) + SCRA/relocation shields |
-| `freelance-msa` | Nexus Agency Freelance MSA | Clause 8.4 (unpaid IP assignment) + Clause 12.2 (forced-work deadlock & 5d cure vs. 7d mail lead time) |
-| `saas-enterprise` | CloudScale AI Enterprise SaaS Terms | Clause 5.2 (90d auto-renewal + 22% uplift) + Clause 9.3 (SLA credit void) + Clause 14.1 (7d purge vs. 30d export deadlock) |
-| `insurance-policy` | ShieldGuard Auto & Renters Policy #SG-884 | Clause 4.1 (14d interstate move coverage void) + Clause 7.9 (gig/rideshare app exclusion) |
+| `residential-lease` | Apex Urban Lofts Residential Lease | *Clause 4.2* (2-month break fee) + *Clause 11.8* (`<60d` notice holdover & deposit forfeiture contradicting *Clause 9.1*) + *Clause 7.4* interstate/SCRA shields |
+| `freelance-msa` | Nexus Agency Freelance MSA | *Clause 3.1* late interest + *Clause 8.4* unpaid IP assignment trap + *Clause 12.2* forced-work suspension deadlock & 5d cure vs. 7d delivery deadlock |
+| `saas-enterprise` | CloudScale AI Enterprise SaaS Terms | *Clause 5.2* 90d auto-renewal (+22% uplift) + *Clause 9.3* SLA credit disqualification + *Clause 14.1* 7d purge vs. 30d export SLA deadlock |
+| `insurance-policy` | ShieldGuard Auto & Renters Policy #SG-884 | *Clause 4.1* 14d interstate move coverage void + *Clause 7.9* gig/rideshare app exclusion contradicting *Clause 2.3* |
+
+---
+
+## Security & Privacy Controls
+
+See [SECURITY.md](SECURITY.md) for the full threat model. Key built-in protections:
+- **AST & Solver Caps:** `MAX_AST_DEPTH = 32`, `MAX_RULES = 200`, `MAX_VARIABLES = 50`, `MAX_SWEEP_STATES = 10_000`, `Number.isFinite()` checks, and division-by-zero guards.
+- **HTTP Hardening:** `127.0.0.1` default host, socket timeouts (`headersTimeout = 10s`, `requestTimeout = 15s`, `keepAliveTimeout = 5s`), `100 KB` `POST` body cap (`413`), `Content-Type: application/json` check (`415`), same-origin `Origin` check (`403`), prototype-pollution key stripping (`__proto__`, `constructor`, `prototype`), per-IP rate limiting (`20 req/min` on `/api/compile`, `120 req/min` on other `POST` routes -> `429`), sanitized `400`/`500` errors, and `15s` timeout on optional outbound Gemini calls.
+- **Zero Custom Text Persistence:** Custom pasted contracts are never persisted to `localStorage` or serialized into URL hash permalinks. `GET /api/health` exposes only `cloudLlmEnabled: boolean` (never `GEMINI_API_KEY`).
 
 ---
 
 ## API Endpoints
 
-- `GET /api/health` — Engine status and boolean `cloudLlmEnabled` flag
-- `GET /api/statutes` — Supported jurisdictions and statutory override rules
-- `GET /api/contracts` & `GET /api/contracts/:id` — Built-in & compiled contracts with static analysis
-- `POST /api/evaluate` — Deterministic evaluation with optional `jurisdiction` and `activeRedlineIds`
-- `POST /api/analyze` — Bounded model-checker anomaly scan
-- `POST /api/sweep2d` — Bounded 2D parameter grid sweep
-- `POST /api/goalseek` — Minimum-change Safe Path Finder
-- `POST /api/compile` — Compile raw legal text (`heuristic` offline or optional `gemini`)
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/health` | Engine health, loaded count, `cloudLlmEnabled` boolean |
+| `GET` | `/api/statutes` | Supported jurisdictions and statutory rules |
+| `GET` | `/api/contracts` | All contracts with baseline analysis & default evaluation |
+| `GET` | `/api/contracts/:id` | Single contract AST, analysis & evaluation |
+| `POST` | `/api/evaluate` | Deterministic evaluation (`inputs`, `jurisdiction`, `activeRedlineIds`) |
+| `POST` | `/api/analyze` | Bounded model-checker anomaly scan |
+| `POST` | `/api/sweep2d` | Bounded 2D grid sweep (`varX`, `varY`, `gridSize`) |
+| `POST` | `/api/goalseek` | Minimum-change Safe Path Finder (`maxExposure`) |
+| `POST` | `/api/compile` | Compile raw text (`heuristic` offline or optional `gemini`) |
 
 ---
 
 ## Running Locally (Node.js v24+)
 
 ```bash
-# 1. Run unit & security test suite
+# 1. Run unit & HTTP security tests (16 tests)
 npm test
 
-# 2. Run headless Chrome/Edge CDP E2E smoke suite
+# 2. Run headless Chrome/Edge CDP E2E smoke test
 npm run test:e2e
 
 # 3. Start ClauseSim server & UI (binds to 127.0.0.1:3005)
 npm start
 ```
 
-Open **http://127.0.0.1:3005** in your browser. See [SECURITY.md](SECURITY.md) for threat model details and [.env.example](.env.example) for optional environment variables.
+Open **http://127.0.0.1:3005** in your browser. Optionally copy `.env.example` or set `GEMINI_API_KEY` in your environment to enable Cloud Gemini 4 Hydrogen compilation.
 
-## Deploying Live
+---
 
-ClauseSim includes a zero-dependency [Dockerfile](Dockerfile) (`node:24-alpine`) and works on any Node.js v24+ host (Render, Railway, Fly.io, Cloud Run, etc.):
+## Deploying Live on Render (or Docker)
 
-```bash
-# Required when running behind a cloud reverse proxy / container ingress
-HOST=0.0.0.0
-PORT=3005
-TRUST_PROXY=1
-```
+ClauseSim ships with [render.yaml](render.yaml) and [Dockerfile](Dockerfile) (`node:24-alpine`).
 
-Start command: `npm start` · Healthcheck endpoint: `GET /api/health`
+1. Push this repository to GitHub (`main` branch).
+2. In Render Dashboard, choose **New + → Blueprint** and connect your repository.
+3. Render automatically configures Docker runtime, `/api/health` healthcheck, `HOST=0.0.0.0`, `TRUST_PROXY=1`, and `NODE_ENV=production` (leave `GEMINI_API_KEY` blank for offline mode).
+
+For other Node.js v24+ / container platforms, set `HOST=0.0.0.0`, `PORT=3005` (or platform `$PORT`), `TRUST_PROXY=1`, and run `npm start`.
+
+---
+
+## License
+
+MIT License — see [LICENSE](LICENSE).
