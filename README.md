@@ -19,33 +19,43 @@
 ClauseSim follows a strict **Compiler → Typed AST → Deterministic Engine → Safe-DOM Visualizer** pipeline so AI/parsing never executes unverified math or logic:
 
 ```mermaid
-flowchart LR
-  subgraph Client["Browser Workbench (Zero-Dependency ES Modules)"]
-    UI["app.ts (Sliders, Scenarios, Docks, Redlines)"]
-    PDF["pdfExtractor.ts (.txt / .md / .pdf + PII Scrubber)"]
-    GRAPH["graph.ts (SVG/Node FSM + Blast Radius)"]
-    DOM["dom.ts (createElement + textContent, Zero innerHTML)"]
+flowchart TD
+  subgraph L1["1. Browser Workbench (Zero-Dependency ES Modules)"]
+    direction LR
+    PDF["pdfExtractor.ts (.txt/.md/.pdf + PII Scrub)"]
+    UI["app.ts (Sliders, Docks, Redlines)"]
+    GRAPH["graph.ts (Pan/Zoom FSM + Blast Radius)"]
+    DOM["dom.ts (Safe DOM, Zero innerHTML)"]
+    PDF --> UI
     UI --> DOM
     GRAPH --> DOM
   end
 
-  subgraph Server["Node.js v24 HTTP Server (server/src/index.ts)"]
-    SEC["Security Gate (CSP, Same-Origin 403, 100KB Cap, Rate Limit 429)"]
-    TS["stripTypeScriptTypes() On-the-Fly ESM Server"]
-    COMP["compiler.ts (Offline Heuristic Parser / Optional Gemini 4 Hydrogen)"]
-    ENG["engine.ts (AST Interpreter, FSM, Model Checker, 2D Sweep, Goal-Seek)"]
-    STAT["shared/statutes.ts (CA, NY, EU, India 1872 Overrides)"]
-    AST["shared/schema.ts (ContractAST + ExprNode <= Depth 32)"]
+  subgraph L2["2. Node.js v24 HTTP & Security Layer (server/src/index.ts)"]
+    direction LR
+    SEC["Security Gate (CSP, Same-Origin 403, 100KB Cap, 429 Limit)"]
+    TS["Static & TS Server (stripTypeScriptTypes ESM)"]
+    SEC --- TS
   end
 
-  PDF -->|"100KB Redacted Text"| SEC
-  UI -->|"POST /api/evaluate, /sweep2d, /goalseek, /compile"| SEC
-  SEC --> COMP
-  COMP -->|"Validated + Citation-Grounded AST"| AST
-  AST --> ENG
-  STAT --> ENG
-  ENG -->|"Ledger, Trace, Active State, Anomalies"| UI
-  ENG -->|"Active Path & Traversed Nodes"| GRAPH
+  subgraph L3["3. Compiler & Strict Typed Schema"]
+    direction LR
+    COMP["compiler.ts (Heuristic / Optional Gemini 4)"]
+    AST["shared/schema.ts (ContractAST + ExprNode <= 32)"]
+    COMP -->|"Validate & Ground Citations"| AST
+  end
+
+  subgraph L4["4. Deterministic Rule Engine & Statutory Layer"]
+    direction LR
+    ENG["engine.ts (Evaluator, FSM, Model Checker, 2D Sweep, Goal-Seek)"]
+    STAT["shared/statutes.ts (CA, NY, EU, India 1872)"]
+    STAT --> ENG
+  end
+
+  L1 -->|"POST /compile, /evaluate, /sweep2d, /goalseek"| L2
+  L2 --> L3
+  L3 --> L4
+  L4 -->|"Ledger, Trace, State Path & Anomalies"| L1
 ```
 
 ### Architectural Layers
