@@ -122,13 +122,21 @@ describe('ClauseSim Deterministic Rule Engine (Phase 1 & Phase 2)', () => {
     }
 
     const custom = compileHeuristicContract(
-      `Clause 2.1 Late Fee: Any payment more than 10 days late incurs a $250 penalty.
-Clause 4.2 Early Exit: Early termination requires a 2 months fee unless 45 days notice is given.
-Clause 8.1 Deposit Return: Landlord returns $2000 deposit upon move-out.`,
+      `Clause 2.1 Late Payment Fee: Any payment received more than 7 days past the due date incurs a $350 administrative penalty plus 5% of the contract value.
+Clause 4.2 Early Termination: Terminating prior to completion imposes a 2 months liquidated damages fee.
+Clause 6.5 Silent Auto-Renewal: Agreement automatically renews for 12 months with a 18% uplift unless written notice is received at least 60 days prior.
+Clause 9.1 Deposit Return: Provider shall refund the $2,500 security retainer within 14 days of termination.
+Clause 11.8 Relocation & Notice Forfeiture: Moving states or giving fewer than 45 days notice forfeits the entire $2,500 retainer and overrides Clause 9.1.`,
       'Custom Test Lease',
     );
-    assert.equal(custom.clauses.length, 3);
+    assert.equal(custom.clauses.length, 5);
     assert.ok(custom.clauses.every((cl) => cl.citationGrounded === true));
+    assert.equal(custom.clauses.find((c) => c.ref === 'Clause 9.1')?.effects[0]?.direction, 'credit');
+    assert.equal(custom.clauses.find((c) => c.ref === 'Clause 11.8')?.effects[0]?.direction, 'forfeiture');
+    const customBase = evaluateContract(custom, { ...getDefaultInputs(custom), daysPaymentLate: 0 });
+    const customLate = evaluateContract(custom, { ...getDefaultInputs(custom), daysPaymentLate: 10 });
+    assert.ok(customBase.activeConflicts.some((cf) => cf.clauseA === 'Clause 9.1' || cf.clauseB === 'Clause 9.1'));
+    assert.equal(customLate.contractualExposure - customBase.contractualExposure, 350);
 
     // Mutate sourceQuote / AST literal to verify Ungrounded Citation detection
     const broken: ContractAST = {

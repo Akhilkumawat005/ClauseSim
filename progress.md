@@ -1,31 +1,17 @@
 # ClauseSim Engineering Progress & Handover
 
-## Classification
-- **Mode:** Brownfield (Tier 2 — Production MVP / Professional Tool)
-- **Runtime:** Node.js v24+ native TypeScript (`stripTypeScriptTypes`), zero external npm dependencies
-- **Database / Multi-Tenant Auth:** NOT APPLICABLE (stateless local-first rule engine; custom contracts bounded in-memory with `MAX_CUSTOM_CONTRACTS = 25` FIFO eviction and no persistent user storage)
+## Live Deployment Verification (2026-12-30)
+- **Live URL:** `https://clausesim.onrender.com/` (deployed from `cd4ec6d` on `origin/main`)
+- **Live Probes:** `GET /healthz` → `200` (`cloudLlmEnabled: false`, `contractsLoaded: 4`), `GET /readyz` → `200` (`ready: true`).
+- **Live Browser QA:** Tested all 10 feature areas across all 4 built-in contracts, Quick Scenarios, CA/NY/EU/India statutory overrides, Goal-Seek Safe Path, 1D/2D Heatmap (`144` cells), Timeline & Cure Window, Obligations & Rights, Blast Radius, Redline + Email modal + Audit JSON download (`40.3 kB`), AST JSON viewer (`460px`, wrapped binding chips), Compare Mode, Compile + PII Redaction (`0` card digits leaked), Copy Link.
+- **Live Errors:** `0` console errors, `0` HTTP 4xx/5xx responses.
 
-## Verified Gates (2026-12-30)
-- **Unit, Security, PII & OpenAPI Parity Suite (`npm test`):** `VERIFIED` — **20/20 passed, 0 failed**.
-- **Client/Shared TS Stripping & Safe-DOM Gate:** `VERIFIED` — **7/7** modules (`shared/schema.ts`, `shared/statutes.ts`, `shared/redact.ts`, `client/src/dom.ts`, `client/src/pdfExtractor.ts`, `client/src/graph.ts`, `client/src/app.ts`) + `server/src/e2e.smoke.ts` syntax-checked (`SYNTAX OK`).
-- **Live Module Serving Check:** `GET /shared/redact.ts` → `200`, `application/javascript; charset=utf-8`, exports `redactPiiText`.
-- **Headless Browser E2E (`server/src/e2e.smoke.ts`):** `BLOCKED` inside restricted sandbox (`SKIPPED: Headless browser CDP endpoint did not start within timeout`).
-- **Live Cloud Deployment (`Dockerfile`, `render.yaml`):** `BLOCKED` (awaiting owner GitHub push and Render Blueprint apply).
+## Final 5 Defects Found in Live QA & Fixed Locally
+1. **`client/src/graph.ts` (`fitView` node clipping):** Lowered min zoom clamp (`0.48` → `0.24`), increased viewport bottom clearance, and added `ResizeObserver` so left/right FSM nodes remain fully inside the viewport at desktop and narrow split-screen widths.
+2. **`client/src/app.ts` (Blast Radius BFS node dimming bug):** Snapshotted `seedNodeIds` before scanning transitions so unrelated sibling nodes properly receive `.dimmed` instead of chaining through `start`.
+3. **`client/src/app.ts` (Redline click race/feedback):** Added `evalRequestSeq` staleness guard to `refreshAnalysisAndEval()` and immediate `renderRightPane()` on redline toggle for reliable first-click updates.
+4. **`client/src/styles.css` (Narrow-width responsive polish):** Locked `.header-select` to single line (`height: 30px`), prevented `.conflict-strip strong` vertical stacking, stopped `.graph-mini-legend` from colliding with `.zoom-pill`, prevented `.seg-toggle button` clipping, and widened center column below `1180px` (`265px minmax(360px, 1fr) 300px`).
+5. **`server/src/compiler.ts` (Heuristic clause classification order):** Checked non-penal `refund/credit/payout` before `termination` and `forfeit/void/waive` before `notice`, so the sample unfair contract classifies `Clause 9.1` as `credit` (`returns_deposit`), `Clause 11.8` as `forfeiture` (`forfeits_deposit`), and detects their contradiction immediately.
 
-## Hardening & Completeness Pass Summary
-1. **`client/src/app.ts` (`handleFile`):** Fixed a UX bug where dropping a file that emitted a warning/error triggered `this.renderModal()`, wiping the user's loaded `textArea.value` and `titleInput.value` back to defaults. Now updates `#compile-pii-notice` inline.
-2. **`server/src/index.ts`:** Wrapped `new URL(...)` in `try/catch` returning `400` on malformed request URLs or `Host` headers (unit-tested). Previously added `sanitizeLogPath()` and wired `ServerOptions` rate-limit overrides.
-3. **`shared/statutes.ts`:** Corrected comment on coverage cliff cap (`20%` → `10%`) to match `item.amount * 0.1`.
-4. **`shared/redact.ts`:** Extracted single-source PII scrubber; matched 13–19 digit cards before 12-digit Aadhaar with a non-backtracking regex so 16-digit cards cannot leak trailing 4 digits.
-5. **`server/src/compiler.ts`:** Added `parseUntrustedJson()`, `MAX_STATES = 100`, `MAX_TRANSITIONS = 300`, finite literal/position/bound checks, enum validation, and sanitized Gemini fallback warnings.
-6. **`server/src/engine.ts`:** Fixed per-rule `isRuleDeadlocked` status check in `evaluateTimeline()`.
-7. **`contracts/openapi.json`:** Added canonical OpenAPI 3.1.0 spec for all 11 HTTP routes with an automated live parity test in `server/src/engine.test.ts`.
-8. **`server/src/e2e.smoke.ts`:** Expanded CDP assertions to cover Blast Radius (`.blast-strip` + `Escape`), Compare modal (`#btn-compare-mode`), and local PII redaction (`#btn-redact-pii`).
-9. **Tier 2 Continuity Docs:** Added [docs/prd.md](docs/prd.md), [DESIGN.md](DESIGN.md), [VOICE.md](VOICE.md), updated [AGENTS.md](AGENTS.md), [README.md](README.md), and [feature_list.json](feature_list.json).
-10. **CI & Probes:** Expanded [.github/workflows/ci.yml](.github/workflows/ci.yml) safe-DOM gate to reject `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval(`, `new Function(`, and inline HTML `style="..."`; pointed [Dockerfile](Dockerfile) to `/healthz` and [render.yaml](render.yaml) to `/readyz`.
-
-## Owner Handover Steps
-1. Run `npm run test:e2e` in local PowerShell with Chrome/Edge installed, and visually inspect Print Brief (`REQ-04`) output.
-2. Commit and push to GitHub (`git add . && git commit -m "feat: Tier 2 hardening, OpenAPI parity, and project docs" && git push -u origin main`).
-3. Apply `render.yaml` on Render and verify `GET /healthz`, `GET /readyz`, and `GET /api/health` on the live URL.
-4. Update `REQ-04`, `REQ-07`, `REQ-11`, `REQ-14`, and `REQ-15` in `feature_list.json` to `VERIFIED` once verified outside the sandbox.
+## Final One-Time Owner Step
+Push the final polish commit (`git add . && git commit -m "fix: final live QA polish (graph fit, blast dimming, responsive CSS, heuristic order)" && git push origin main`). Render auto-redeploys from `main`.

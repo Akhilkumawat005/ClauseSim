@@ -70,7 +70,7 @@ export class StateGraphCanvas {
       title: 'Zoom Out',
       textContent: '-',
       onClick: () => {
-        this.zoom = Math.max(0.45, this.zoom - 0.12);
+        this.zoom = Math.max(0.24, this.zoom - 0.1);
         this.applyTransform();
       },
     });
@@ -147,11 +147,18 @@ export class StateGraphCanvas {
       (e: WheelEvent) => {
         e.preventDefault();
         const factor = e.deltaY < 0 ? 1.08 : 0.92;
-        this.zoom = Math.min(1.8, Math.max(0.45, this.zoom * factor));
+        this.zoom = Math.min(1.8, Math.max(0.24, this.zoom * factor));
         this.applyTransform();
       },
       { passive: false },
     );
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => {
+        this.fitView();
+      });
+      ro.observe(this.viewportEl);
+    }
 
     this.applyTransform();
   }
@@ -197,9 +204,11 @@ export class StateGraphCanvas {
 
     const spanW = Math.max(280, maxX - minX);
     const spanH = Math.max(180, maxY - minY);
-    this.zoom = Math.min(1.02, Math.max(0.48, Math.min((vw - 64) / spanW, (vh - 76) / spanH)));
+    const availW = Math.max(180, vw - 44);
+    const availH = Math.max(120, vh - 88);
+    this.zoom = Math.min(1.02, Math.max(0.24, Math.min(availW / spanW, availH / spanH)));
     this.panX = Math.round((vw - spanW * this.zoom) / 2 - minX * this.zoom);
-    this.panY = Math.round((vh - spanH * this.zoom) / 2 - minY * this.zoom - 6);
+    this.panY = Math.round((vh - 38 - spanH * this.zoom) / 2 - minY * this.zoom);
     this.applyTransform();
   }
 

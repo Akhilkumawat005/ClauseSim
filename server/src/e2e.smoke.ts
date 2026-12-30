@@ -250,11 +250,13 @@ async function main(): Promise<void> {
     const bindingChipCount = await cdp.eval<number>(`document.querySelectorAll('.binding-chip').length`);
     assert.ok(bindingChipCount > 0, 'Eval Trace should render wrapped .binding-chip elements');
 
-    // Verify Blast Radius click on a state node and Escape clear (REQ-07)
-    await cdp.eval<void>(`document.querySelector('.state-node')?.click()`);
+    // Verify Blast Radius click on isolated Clause 3.4 node dims unrelated nodes and Escape clears (REQ-07)
+    await cdp.eval<void>(`document.querySelector('.state-node[data-clause-ref="Clause 3.4"]')?.click()`);
     await sleep(150);
     const hasBlast = await cdp.eval<boolean>(`Boolean(document.querySelector('.blast-strip'))`);
-    assert.ok(hasBlast, 'Clicking a state node should activate Blast Radius strip');
+    const dimmedCount = await cdp.eval<number>(`document.querySelectorAll('.state-node.dimmed').length`);
+    assert.ok(hasBlast, 'Clicking Clause 3.4 state node should activate Blast Radius strip');
+    assert.ok(dimmedCount > 0, `Expected unrelated nodes to be dimmed under Blast Radius, got ${dimmedCount}`);
     await cdp.eval<void>(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
     await sleep(150);
     const blastCleared = await cdp.eval<boolean>(`!document.querySelector('.blast-strip')`);

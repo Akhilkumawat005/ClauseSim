@@ -321,6 +321,42 @@ export function compileHeuristicContract(rawText: string, title = 'Custom Compil
             : 'daysPaymentLate * $1',
       });
       obligations.push(`Late fee triggered past ${grace} days`);
+    } else if (/refund|credit|payout|indemnif/i.test(lower) && !/forfeit|void|penalt|fee|charge/i.test(lower)) {
+      category = 'payment';
+      severity = 'neutral';
+      conditionAST = bin('==', vr('daysPaymentLate'), lit(0));
+      conditionDisplay = 'daysPaymentLate == 0';
+      effects.push({
+        id: `eff_${idx}`,
+        label: `${ref} Refund / Credit`,
+        direction: 'credit',
+        formulaAST: flatAmount ? lit(flatAmount) : vr('contractBaseAmount'),
+        formulaDisplay: flatAmount ? `$${flatAmount.toLocaleString()}` : 'contractBaseAmount',
+      });
+      tags.push('returns_deposit');
+      rights.push('Eligible for refund or credit');
+    } else if (/forfeit|void|waive|disqualif/i.test(lower)) {
+      category = 'liability';
+      severity = 'critical';
+      conditionAST = dayThreshold !== null
+        ? bin('<', vr('noticeDaysGiven'), lit(dayThreshold))
+        : /state|relocat|address|move/i.test(lower)
+          ? bin('==', vr('movedStates'), lit(true))
+          : bin('>', vr('daysEarlyTermination'), lit(0));
+      conditionDisplay = dayThreshold !== null
+        ? `noticeDaysGiven < ${dayThreshold}`
+        : /state|relocat|address|move/i.test(lower)
+          ? 'movedStates == true'
+          : 'daysEarlyTermination > 0';
+      effects.push({
+        id: `eff_${idx}`,
+        label: `${ref} Forfeiture / Coverage Void`,
+        direction: 'forfeiture',
+        formulaAST: flatAmount ? lit(flatAmount) : vr('contractBaseAmount'),
+        formulaDisplay: flatAmount ? `$${flatAmount.toLocaleString()}` : 'contractBaseAmount forfeited',
+      });
+      tags.push('forfeits_deposit', 'voids_coverage');
+      obligations.push('Forfeiture / void trigger active');
     } else if (/auto-?renew|renewal|notice/i.test(lower)) {
       category = 'renewal';
       severity = 'critical';
@@ -374,28 +410,24 @@ export function compileHeuristicContract(rawText: string, title = 'Custom Compil
       });
       tags.push('imposes_penalty');
       obligations.push('Early termination fee applies');
-    } else if (/forfeit|void|deposit|waive|disqualif/i.test(lower)) {
+    } else if (/deposit/i.test(lower)) {
       category = 'liability';
       severity = 'critical';
-      conditionAST = /state|relocat|address|move/i.test(lower)
-        ? bin('==', vr('movedStates'), lit(true))
-        : dayThreshold !== null
-          ? bin('<', vr('noticeDaysGiven'), lit(dayThreshold))
-          : bin('>', vr('daysEarlyTermination'), lit(0));
-      conditionDisplay = /state|relocat|address|move/i.test(lower)
-        ? 'movedStates == true'
-        : dayThreshold !== null
-          ? `noticeDaysGiven < ${dayThreshold}`
-          : 'daysEarlyTermination > 0';
+      conditionAST = dayThreshold !== null
+        ? bin('<', vr('noticeDaysGiven'), lit(dayThreshold))
+        : bin('>', vr('daysEarlyTermination'), lit(0));
+      conditionDisplay = dayThreshold !== null
+        ? `noticeDaysGiven < ${dayThreshold}`
+        : 'daysEarlyTermination > 0';
       effects.push({
         id: `eff_${idx}`,
-        label: `${ref} Forfeiture / Coverage Void`,
+        label: `${ref} Deposit Holdback`,
         direction: 'forfeiture',
         formulaAST: flatAmount ? lit(flatAmount) : vr('contractBaseAmount'),
         formulaDisplay: flatAmount ? `$${flatAmount.toLocaleString()}` : 'contractBaseAmount forfeited',
       });
-      tags.push('forfeits_deposit', 'voids_coverage');
-      obligations.push('Forfeiture / void trigger active');
+      tags.push('forfeits_deposit');
+      obligations.push('Deposit holdback trigger active');
     } else if (/ip|intellectual property|copyright|work made for hire|suspend/i.test(lower)) {
       category = 'ip_data';
       severity = 'critical';
@@ -410,20 +442,6 @@ export function compileHeuristicContract(rawText: string, title = 'Custom Compil
       });
       tags.push(/suspend/i.test(lower) ? 'blocks_suspension' : 'ip_transfer_unpaid');
       obligations.push('Rights/IP transferred or suspension restricted despite delinquency');
-    } else if (/refund|return|credit|payout|indemnif/i.test(lower)) {
-      category = 'payment';
-      severity = 'neutral';
-      conditionAST = bin('==', vr('daysPaymentLate'), lit(0));
-      conditionDisplay = 'daysPaymentLate == 0';
-      effects.push({
-        id: `eff_${idx}`,
-        label: `${ref} Refund / Credit`,
-        direction: 'credit',
-        formulaAST: flatAmount ? lit(flatAmount) : vr('contractBaseAmount'),
-        formulaDisplay: flatAmount ? `$${flatAmount.toLocaleString()}` : 'contractBaseAmount',
-      });
-      tags.push('returns_deposit');
-      rights.push('Eligible for refund or credit');
     } else {
       conditionAST = bin('>=', vr('contractBaseAmount'), lit(0));
       conditionDisplay = 'Always active general covenant';

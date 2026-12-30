@@ -513,6 +513,7 @@ class ClauseSimApp {
   private async refreshAnalysisAndEval(): Promise<void> {
     const entry = this.getCurrent();
     if (!entry) return;
+    const seq = ++this.evalRequestSeq;
     const redlines = Array.from(this.activeRedlineIds);
 
     try {
@@ -536,6 +537,7 @@ class ClauseSimApp {
         }),
       ]);
 
+      if (seq !== this.evalRequestSeq) return;
       this.apiError = null;
       this.evaluation = ev;
       entry.analysis = an;
@@ -545,7 +547,9 @@ class ClauseSimApp {
       this.renderAnomaliesOnly();
       this.updateDynamicPanels(false);
     } catch (err) {
-      this.setApiError(err instanceof Error ? err.message : 'Evaluation request failed.');
+      if (seq === this.evalRequestSeq) {
+        this.setApiError(err instanceof Error ? err.message : 'Evaluation request failed.');
+      }
     }
   }
 
@@ -687,14 +691,15 @@ class ClauseSimApp {
         relatedNodeIds.add(s.id);
       }
     }
+    const seedNodeIds = new Set(relatedNodeIds);
     for (const tr of entry.contract.transitions) {
       const tVars = collectExprVars(tr.conditionAST);
       const sharesVar = Array.from(upstreamSet).some((u) => tVars.has(u));
       if (
         tr.clauseRef.includes(clauseRef) ||
         sharesVar ||
-        relatedNodeIds.has(tr.from) ||
-        relatedNodeIds.has(tr.to)
+        seedNodeIds.has(tr.from) ||
+        seedNodeIds.has(tr.to)
       ) {
         relatedTransitionIds.add(tr.id);
         relatedNodeIds.add(tr.from);
@@ -2140,6 +2145,7 @@ class ClauseSimApp {
                 e.stopPropagation();
                 if (this.activeRedlineIds.has(rl.id)) this.activeRedlineIds.delete(rl.id);
                 else this.activeRedlineIds.add(rl.id);
+                this.renderRightPane();
                 void this.refreshAnalysisAndEval();
                 void this.refreshVisualMath();
               },
