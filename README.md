@@ -2,7 +2,7 @@
 
 **ClauseSim** compiles static legal agreements and policy documents into an **interactive, deterministic finite state machine (FSM) and typed rule AST**. Instead of producing passive AI text summaries that miss cross-clause interactions (such as *Clause 4.2* colliding with *Clause 11.8*), ClauseSim lets you drag live *"What-If"* sliders to watch governing clauses light up, inspect exact itemized equations, and automatically detect contradictions, temporal deadlocks, and predatory penalty cliffs.
 
-- **Live Demo:** [https://clausesim.onrender.com/](https://clausesim.onrender.com/) *(Render free tier may take a few seconds to wake on first load.)*
+- **Live Demo:** [https://clausesim.onrender.com/](https://clausesim.onrender.com/) 
 - **License:** MIT ([LICENSE](LICENSE))
 
 > **Not Legal Advice:** ClauseSim is a deterministic rule-AST simulation tool for educational and pre-negotiation risk analysis only. It does **not** constitute legal advice or create an attorney-client relationship. Consult qualified counsel before signing or disputing any legal agreement.
