@@ -3,7 +3,7 @@ services:
     name: clausesim
     runtime: docker
     plan: free
-    healthCheckPath: /api/health
+    healthCheckPath: /readyz
     envVars:
       - key: NODE_ENV
         value: production

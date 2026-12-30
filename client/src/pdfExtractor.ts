@@ -81,8 +81,8 @@ async function tryDecompressFlate(bytes: Uint8Array): Promise<string | null> {
     try {
       const ds = new DecompressionStream(fmt);
       const writer = ds.writable.getWriter();
-      void writer.write(bytes);
-      void writer.close();
+      const writePromise = writer.write(bytes).catch(() => {});
+      const closePromise = writer.close().catch(() => {});
 
       const reader = ds.readable.getReader();
       const chunks: Uint8Array[] = [];
@@ -93,12 +93,15 @@ async function tryDecompressFlate(bytes: Uint8Array): Promise<string | null> {
         if (value) {
           totalBytes += value.byteLength;
           if (totalBytes > MAX_INFLATED_PDF_BYTES) {
-            await reader.cancel();
+            await reader.cancel().catch(() => {});
+            await writer.abort().catch(() => {});
+            await Promise.allSettled([writePromise, closePromise]);
             throw new Error('PDF stream exceeds 1 MB inflated safety cap.');
           }
           chunks.push(value);
         }
       }
+      await Promise.allSettled([writePromise, closePromise]);
 
       const merged = new Uint8Array(totalBytes);
       let offset = 0;

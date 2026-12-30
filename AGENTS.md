@@ -13,6 +13,8 @@
 5. **Privacy:** Never persist custom contract text in `localStorage` or URL hashes, and never expose `GEMINI_API_KEY` to clients (`GET /api/health` exposes only `cloudLlmEnabled: boolean`).
 
 ## Authoritative Files
-- Schema & Statutes: [shared/schema.ts](shared/schema.ts), [shared/statutes.ts](shared/statutes.ts)
+- Schema, Statutes & PII Scrubber: [shared/schema.ts](shared/schema.ts), [shared/statutes.ts](shared/statutes.ts), [shared/redact.ts](shared/redact.ts)
+- API Contract: [contracts/openapi.json](contracts/openapi.json)
 - Engine, Compiler & Server: [server/src/engine.ts](server/src/engine.ts), [server/src/compiler.ts](server/src/compiler.ts), [server/src/index.ts](server/src/index.ts)
-- Traceability & Decisions: [feature_list.json](feature_list.json), [docs/adr/001-deterministic-ast-engine.md](docs/adr/001-deterministic-ast-engine.md)
+- Product, Design, Voice & Decisions: [docs/prd.md](docs/prd.md), [DESIGN.md](DESIGN.md), [VOICE.md](VOICE.md), [docs/adr/001-deterministic-ast-engine.md](docs/adr/001-deterministic-ast-engine.md)
+- Traceability & Handover: [feature_list.json](feature_list.json), [progress.md](progress.md)

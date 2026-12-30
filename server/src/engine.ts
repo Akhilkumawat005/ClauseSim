@@ -362,7 +362,8 @@ export function evaluateTimeline(contract: ContractAST, inputs: InputValues): Ti
   }
 
   for (const rule of cureRules) {
-    if (rule.curePeriodDays < rule.deliveryLeadDays) {
+    const isRuleDeadlocked = rule.curePeriodDays < rule.deliveryLeadDays;
+    if (isRuleDeadlocked) {
       temporalDeadlocks.push({
         id: `tdead_${rule.id}`,
         title: `Impossible Cure Window: ${rule.label}`,
@@ -377,7 +378,7 @@ export function evaluateTimeline(contract: ContractAST, inputs: InputValues): Ti
         label: rule.label,
         day: noticeGiven,
         clauseRef: rule.clauseRef,
-        status: temporalDeadlocks.length > 0 ? 'deadlock' : 'warning',
+        status: isRuleDeadlocked ? 'deadlock' : 'warning',
         detail: `Notice (${noticeGiven}d) inside ${rule.noticeWindowDays}d window; cure window ${rule.curePeriodDays}d vs ${rule.deliveryLeadDays}d delivery.`,
       });
     }

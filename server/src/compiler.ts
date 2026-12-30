@@ -14,6 +14,22 @@ import {
   verifyContractCitations,
 } from './engine.ts';
 
+export const MAX_STATES = 100;
+export const MAX_TRANSITIONS = 300;
+
+const VALID_EFFECT_DIRECTIONS = new Set(['penalty', 'fee', 'forfeiture', 'credit', 'payout']);
+const VALID_VAR_TYPES = new Set(['number', 'boolean', 'enum']);
+const VALID_SEVERITIES = new Set(['neutral', 'caution', 'critical']);
+
+export function parseUntrustedJson(raw: string): unknown {
+  return JSON.parse(raw, (key, value) => {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      return undefined;
+    }
+    return value;
+  });
+}
+
 function isRecord(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
@@ -23,9 +39,10 @@ function isValidExprNode(node: unknown, depth = 1): node is ExprNode {
   if (!isRecord(node) || typeof node.kind !== 'string') return false;
   switch (node.kind) {
     case 'literal':
-      return ['number', 'boolean', 'string'].includes(typeof node.value);
+      if (typeof node.value === 'number') return Number.isFinite(node.value);
+      return typeof node.value === 'boolean' || typeof node.value === 'string';
     case 'var':
-      return typeof node.name === 'string' && node.name.length > 0;
+      return typeof node.name === 'string' && node.name.length > 0 && node.name.length <= 120;
     case 'unary':
       return (
         typeof node.op === 'string' &&
@@ -52,16 +69,51 @@ function isValidExprNode(node: unknown, depth = 1): node is ExprNode {
 
 export function validateContractAST(raw: unknown): ContractAST {
   if (!isRecord(raw)) throw new Error('AST root must be an object.');
-  if (typeof raw.id !== 'string' || !raw.id) throw new Error('Missing contract id.');
-  if (typeof raw.title !== 'string' || !raw.title) throw new Error('Missing contract title.');
+  if (typeof raw.id !== 'string' || !raw.id || raw.id.length > 120) {
+    throw new Error('Missing or invalid contract id.');
+  }
+  if (typeof raw.title !== 'string' || !raw.title || raw.title.length > 200) {
+    throw new Error('Missing or invalid contract title.');
+  }
   if (!Array.isArray(raw.variables) || raw.variables.length === 0) {
     throw new Error('Contract AST must contain at least one variable.');
   }
   if (raw.variables.length > MAX_VARIABLES) {
     throw new Error(`Contract AST variable count exceeds MAX_VARIABLES (${MAX_VARIABLES}).`);
   }
+  for (const v of raw.variables) {
+    if (!isRecord(v) || typeof v.id !== 'string' || !v.id || typeof v.type !== 'string' || !VALID_VAR_TYPES.has(v.type)) {
+      throw new Error('Invalid variable definition in Contract AST.');
+    }
+    if (v.min !== undefined && (typeof v.min !== 'number' || !Number.isFinite(v.min))) {
+      throw new Error(`Invalid numeric min bound for variable ${v.id}.`);
+    }
+    if (v.max !== undefined && (typeof v.max !== 'number' || !Number.isFinite(v.max))) {
+      throw new Error(`Invalid numeric max bound for variable ${v.id}.`);
+    }
+    if (v.step !== undefined && (typeof v.step !== 'number' || !Number.isFinite(v.step) || v.step <= 0)) {
+      throw new Error(`Invalid numeric step for variable ${v.id}.`);
+    }
+  }
   if (!Array.isArray(raw.states) || raw.states.length === 0) {
     throw new Error('Contract AST must contain at least one state node.');
+  }
+  if (raw.states.length > MAX_STATES) {
+    throw new Error(`Contract AST state count exceeds MAX_STATES (${MAX_STATES}).`);
+  }
+  for (const s of raw.states) {
+    if (
+      !isRecord(s) ||
+      typeof s.id !== 'string' ||
+      !s.id ||
+      !isRecord(s.position) ||
+      typeof s.position.x !== 'number' ||
+      !Number.isFinite(s.position.x) ||
+      typeof s.position.y !== 'number' ||
+      !Number.isFinite(s.position.y)
+    ) {
+      throw new Error('Invalid state node or position in Contract AST.');
+    }
   }
   if (!Array.isArray(raw.clauses) || raw.clauses.length === 0) {
     throw new Error('Contract AST must contain at least one clause rule.');
@@ -74,17 +126,26 @@ export function validateContractAST(raw: unknown): ContractAST {
     if (!isRecord(c) || !isValidExprNode(c.conditionAST)) {
       throw new Error(`Invalid or too-deep conditionAST in clause ${isRecord(c) ? c.ref : 'unknown'}`);
     }
+    if (c.severity !== undefined && (typeof c.severity !== 'string' || !VALID_SEVERITIES.has(c.severity))) {
+      throw new Error(`Invalid clause severity in ${String(c.ref)}`);
+    }
     getAstDepth(c.conditionAST);
     if (Array.isArray(c.effects)) {
       for (const e of c.effects) {
         if (!isRecord(e) || !isValidExprNode(e.formulaAST)) {
           throw new Error(`Invalid or too-deep formulaAST in clause ${String(c.ref)}`);
         }
+        if (typeof e.direction !== 'string' || !VALID_EFFECT_DIRECTIONS.has(e.direction)) {
+          throw new Error(`Invalid effect direction in clause ${String(c.ref)}`);
+        }
         getAstDepth(e.formulaAST);
       }
     }
   }
   if (Array.isArray(raw.transitions)) {
+    if (raw.transitions.length > MAX_TRANSITIONS) {
+      throw new Error(`Contract AST transition count exceeds MAX_TRANSITIONS (${MAX_TRANSITIONS}).`);
+    }
     for (const t of raw.transitions) {
       if (!isRecord(t) || !isValidExprNode(t.conditionAST)) {
         throw new Error(`Invalid transition conditionAST in ${isRecord(t) ? t.id : 'unknown'}`);
@@ -555,7 +616,7 @@ ${clippedText}`;
     if (!jsonMatch) {
       throw new Error('Gemini output did not contain valid JSON.');
     }
-    const parsed = JSON.parse(jsonMatch[0]);
+    const parsed = parseUntrustedJson(jsonMatch[0]);
     const validated = validateContractAST(parsed);
     const withSource: ContractAST = {
       ...validated,
@@ -567,10 +628,16 @@ ${clippedText}`;
     };
   } catch (err) {
     const fallback = compileHeuristicContract(rawText, options.title || 'Custom Legal Agreement');
+    const safeReason =
+      err instanceof Error && err.name === 'TimeoutError'
+        ? 'upstream request timed out'
+        : err instanceof Error && /^Gemini API HTTP \d{3}$/.test(err.message)
+          ? err.message
+          : 'upstream response failed validation';
     return {
       ast: fallback,
       engineUsed: 'heuristic-compiler',
-      warning: `Gemini compilation fell back to deterministic parser: ${err instanceof Error ? err.message : String(err)}`,
+      warning: `Gemini compilation fell back to deterministic parser (${safeReason}).`,
     };
   }
 }

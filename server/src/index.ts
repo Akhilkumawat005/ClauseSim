@@ -182,7 +182,19 @@ interface RateBucket {
   resetAt: number;
 }
 
-function createRateLimiter() {
+export function sanitizeLogPath(rawPath: string): string {
+  return rawPath.replace(/[\x00-\x1f\x7f]/g, '').replace(/%0[ad]/gi, '').slice(0, 200);
+}
+
+function createRateLimiter(opts: ServerOptions = {}) {
+  const compileLimit =
+    typeof opts.compileLimitPerMin === 'number' && Number.isFinite(opts.compileLimitPerMin) && opts.compileLimitPerMin > 0
+      ? Math.floor(opts.compileLimitPerMin)
+      : COMPILE_RATE_LIMIT_PER_MIN;
+  const postLimit =
+    typeof opts.postLimitPerMin === 'number' && Number.isFinite(opts.postLimitPerMin) && opts.postLimitPerMin > 0
+      ? Math.floor(opts.postLimitPerMin)
+      : POST_RATE_LIMIT_PER_MIN;
   const compileBuckets = new Map<string, RateBucket>();
   const postBuckets = new Map<string, RateBucket>();
 
@@ -192,7 +204,7 @@ function createRateLimiter() {
   ): { allowed: boolean; retryAfterSec: number; limit: number; remaining: number; resetSec: number } => {
     const now = Date.now();
     const map = isCompile ? compileBuckets : postBuckets;
-    const limit = isCompile ? COMPILE_RATE_LIMIT_PER_MIN : POST_RATE_LIMIT_PER_MIN;
+    const limit = isCompile ? compileLimit : postLimit;
 
     if (map.size > 5000) {
       for (const [k, b] of map.entries()) {
@@ -339,8 +351,8 @@ export interface ServerOptions {
   postLimitPerMin?: number;
 }
 
-export function createClauseSimServer(_opts: ServerOptions = {}): http.Server & { setShuttingDown?: (val: boolean) => void } {
-  const checkRateLimit = createRateLimiter();
+export function createClauseSimServer(opts: ServerOptions = {}): http.Server & { setShuttingDown?: (val: boolean) => void } {
+  const checkRateLimit = createRateLimiter(opts);
   let isShuttingDown = false;
 
   const server = http.createServer(async (req, res) => {
@@ -350,8 +362,8 @@ export function createClauseSimServer(_opts: ServerOptions = {}): http.Server & 
 
     res.on('finish', () => {
       const durationMs = Date.now() - startMs;
-      // Safe telemetry: log ONLY method, route, status code, and duration (no payloads, keys, or ASTs)
-      console.log(`${method} ${rawReqPath} ${res.statusCode} ${durationMs}ms`);
+      // Safe telemetry: log ONLY sanitized method, route, status code, and duration (no payloads, keys, or CRLF)
+      console.log(`${method} ${sanitizeLogPath(rawReqPath)} ${res.statusCode} ${durationMs}ms`);
     });
 
     if (rawReqPath.includes('..') || /%2e%2e/i.test(rawReqPath) || rawReqPath.includes('\0')) {
@@ -360,7 +372,13 @@ export function createClauseSimServer(_opts: ServerOptions = {}): http.Server & 
       return;
     }
 
-    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
+    } catch {
+      sendJson(res, 400, { error: 'Malformed request URL or Host header.' });
+      return;
+    }
     const pathname = url.pathname;
 
     try {

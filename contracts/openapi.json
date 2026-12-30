@@ -1,0 +1,172 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ClauseSim Deterministic Contract & Policy Simulator API",
+    "version": "1.0.0",
+    "description": "Zero-dependency Node.js v24 HTTP API for deterministic ContractAST evaluation, bounded model checking, 2D penalty cliff sweeps, Goal-Seek Safe Path solving, and contract compilation. Not legal advice.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:3005",
+      "description": "Local default loopback server"
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "summary": "Process liveness probe",
+        "responses": {
+          "200": { "description": "Server process is alive" }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "summary": "Readiness probe (withdraws with 503 during graceful shutdown)",
+        "responses": {
+          "200": { "description": "Ready to accept traffic" },
+          "503": { "description": "Draining / shutting down" }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "summary": "Engine health and non-secret feature flags (cloudLlmEnabled boolean only)",
+        "responses": {
+          "200": { "description": "Healthy engine status" }
+        }
+      }
+    },
+    "/api/statutes": {
+      "get": {
+        "summary": "List supported jurisdictions and static statutory rules",
+        "responses": {
+          "200": { "description": "Jurisdiction metadata and statutory rule overlay array" }
+        }
+      }
+    },
+    "/api/contracts": {
+      "get": {
+        "summary": "List loaded built-in and bounded custom contracts with baseline analysis",
+        "parameters": [
+          {
+            "name": "jurisdiction",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["none", "california", "new_york", "eu_consumer", "india_contract_act"] }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Array of contracts with analysis and default evaluation" }
+        }
+      }
+    },
+    "/api/contracts/{id}": {
+      "get": {
+        "summary": "Get a single contract AST, baseline analysis, and default evaluation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Contract AST and evaluation" },
+          "400": { "description": "Malformed percent-encoding in contract ID" },
+          "404": { "description": "Contract not found" }
+        }
+      }
+    },
+    "/api/evaluate": {
+      "post": {
+        "summary": "Deterministically evaluate a contract AST against slider inputs, jurisdiction, and redlines",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contractId": { "type": "string" },
+                  "contract": { "type": "object" },
+                  "inputs": { "type": "object" },
+                  "jurisdiction": { "type": "string" },
+                  "activeRedlineIds": { "type": "array", "items": { "type": "string" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Deterministic EvaluationResult" },
+          "400": { "description": "Invalid JSON or AST limit violation" },
+          "403": { "description": "Cross-origin POST rejected" },
+          "404": { "description": "Contract AST not found" },
+          "413": { "description": "Payload exceeds 100 KB limit" },
+          "415": { "description": "Content-Type must be application/json" },
+          "429": { "description": "Rate limit exceeded (120 req/min)" }
+        }
+      }
+    },
+    "/api/analyze": {
+      "post": {
+        "summary": "Run bounded model-checker anomaly scan (<= 10,000 states)",
+        "responses": {
+          "200": { "description": "AnalyzeResponse with anomaly witnesses" },
+          "400": { "description": "Invalid JSON or AST limit violation" },
+          "403": { "description": "Cross-origin POST rejected" },
+          "404": { "description": "Contract AST not found" },
+          "413": { "description": "Payload exceeds 100 KB limit" },
+          "415": { "description": "Content-Type must be application/json" },
+          "429": { "description": "Rate limit exceeded (120 req/min)" }
+        }
+      }
+    },
+    "/api/sweep2d": {
+      "post": {
+        "summary": "Compute bounded 2D penalty cliff heatmap grid (<= 10,000 states)",
+        "responses": {
+          "200": { "description": "Sweep2DResult grid and cliff counts" },
+          "400": { "description": "Invalid JSON or AST limit violation" },
+          "403": { "description": "Cross-origin POST rejected" },
+          "404": { "description": "Contract AST not found" },
+          "413": { "description": "Payload exceeds 100 KB limit" },
+          "415": { "description": "Content-Type must be application/json" },
+          "429": { "description": "Rate limit exceeded (120 req/min)" }
+        }
+      }
+    },
+    "/api/goalseek": {
+      "post": {
+        "summary": "Solve minimum normalized L1 safe slider path under maxExposure cap",
+        "responses": {
+          "200": { "description": "SafePathResult (feasible or explicit infeasible verdict)" },
+          "400": { "description": "Invalid JSON or AST limit violation" },
+          "403": { "description": "Cross-origin POST rejected" },
+          "404": { "description": "Contract AST not found" },
+          "413": { "description": "Payload exceeds 100 KB limit" },
+          "415": { "description": "Content-Type must be application/json" },
+          "429": { "description": "Rate limit exceeded (120 req/min)" }
+        }
+      }
+    },
+    "/api/compile": {
+      "post": {
+        "summary": "Compile raw legal text via offline heuristic parser or optional Gemini 4 Hydrogen",
+        "responses": {
+          "200": { "description": "Compiled custom-* ContractAST with grounded citation flags" },
+          "400": { "description": "Short text, invalid JSON, or AST limit violation" },
+          "403": { "description": "Cross-origin POST rejected" },
+          "413": { "description": "Payload exceeds 100 KB limit" },
+          "415": { "description": "Content-Type must be application/json" },
+          "429": { "description": "Rate limit exceeded (20 req/min)" }
+        }
+      }
+    }
+  }
+}

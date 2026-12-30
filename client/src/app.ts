@@ -10,6 +10,7 @@ import type {
   Sweep2DResult,
 } from '/shared/schema.ts';
 import { JURISDICTIONS } from '/shared/statutes.ts';
+import { redactPiiText } from '/shared/redact.ts';
 import { clearEl, el, svgEl } from './dom.ts';
 import { StateGraphCanvas, type BlastRadiusState } from './graph.ts';
 import { extractContractFromFile } from './pdfExtractor.ts';
@@ -237,26 +238,6 @@ function collectExprVars(expr: ExprNode, out = new Set<string>(), depth = 0): Se
       break;
   }
   return out;
-}
-
-function redactPiiText(raw: string): { redacted: string; count: number } {
-  let count = 0;
-  let out = raw;
-  const rules: Array<[RegExp, string]> = [
-    [/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[REDACTED_EMAIL]'],
-    [/\b\d{3}-\d{2}-\d{4}\b/g, '[REDACTED_SSN]'],
-    [/\b[A-Z]{5}\d{4}[A-Z]\b/g, '[REDACTED_PAN]'],
-    [/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g, '[REDACTED_AADHAAR]'],
-    [/\b(?:\d[ -]*?){13,19}\b/g, '[REDACTED_CARD]'],
-    [/(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}\b/g, '[REDACTED_PHONE]'],
-  ];
-  for (const [rx, replacement] of rules) {
-    out = out.replace(rx, () => {
-      count++;
-      return replacement;
-    });
-  }
-  return { redacted: out, count };
 }
 
 function fmtMoney(val: number): string {
@@ -2668,17 +2649,21 @@ class ClauseSimApp {
     const handleFile = async (file: File) => {
       this.compileError = '';
       this.compileWarning = '';
+      const noticeSlot = slot.querySelector('#compile-pii-notice');
       try {
         const res = await extractContractFromFile(file);
         textArea.value = res.text;
         titleInput.value = file.name.replace(/\.[^.]+$/, '');
         if (res.warning) {
           this.compileWarning = res.warning;
-          this.renderModal();
+          if (noticeSlot) noticeSlot.textContent = res.warning;
+        } else if (noticeSlot) {
+          noticeSlot.textContent = `Loaded ${file.name} (${res.text.length.toLocaleString('en-US')} chars).`;
         }
       } catch (err) {
-        this.compileError = err instanceof Error ? err.message : String(err);
-        this.renderModal();
+        const msg = err instanceof Error ? err.message : String(err);
+        this.compileError = msg;
+        if (noticeSlot) noticeSlot.textContent = msg;
       }
     };
 

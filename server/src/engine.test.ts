@@ -1,6 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { SAMPLE_CONTRACTS } from './contracts.ts';
 import {
   analyzeContract,
@@ -17,7 +20,19 @@ import {
   sweep2D,
   verifyContractCitations,
 } from './engine.ts';
-import { compileHeuristicContract, validateContractAST } from './compiler.ts';
+import {
+  compileHeuristicContract,
+  MAX_STATES,
+  MAX_TRANSITIONS,
+  parseUntrustedJson,
+  validateContractAST,
+} from './compiler.ts';
+import { redactPiiText } from '../../shared/redact.ts';
+import {
+  extractContractFromFile,
+  MAX_EXTRACTED_TEXT_BYTES,
+  MAX_INFLATED_PDF_BYTES,
+} from '../../client/src/pdfExtractor.ts';
 import {
   COMPILE_RATE_LIMIT_PER_MIN,
   createClauseSimServer,
@@ -25,6 +40,7 @@ import {
   MAX_POST_BYTES,
   POST_RATE_LIMIT_PER_MIN,
   safeJsonParse,
+  sanitizeLogPath,
 } from './index.ts';
 import type { ContractAST, ExprNode } from '../../shared/schema.ts';
 
@@ -454,8 +470,255 @@ Clause 8.1 Deposit Return: Landlord returns $2000 deposit upon move-out.`,
         body: JSON.stringify({ contractId: 'residential-lease', inputs: {} }),
       });
       assert.equal(postLimited.status, 429);
+
+      // Malformed percent-encoding returns 400 rather than 500
+      const badUri = await fetch(`${base}/api/contracts/%E0%A4%A`);
+      assert.equal(badUri.status, 400);
     } finally {
       server.close();
+    }
+  });
+
+  it('extracts .txt/.md and FlateDecode .pdf streams while enforcing 100 KB text & 1 MB bomb caps', async () => {
+    const bigTxt = 'Clause 1.1: ' + 'A'.repeat(MAX_EXTRACTED_TEXT_BYTES + 2500);
+    const txtFile = new File([bigTxt], 'oversized.txt', { type: 'text/plain' });
+    const txtOut = await extractContractFromFile(txtFile);
+    assert.equal(txtOut.truncated, true);
+    assert.equal(txtOut.text.length, MAX_EXTRACTED_TEXT_BYTES);
+
+    // Real FlateDecode PDF stream
+    const pdfStreamText = 'BT (Clause 4.2 Early Termination imposes $2800 penalty.) Tj ET';
+    const cs = new CompressionStream('deflate');
+    const w = cs.writable.getWriter();
+    void w.write(new TextEncoder().encode(pdfStreamText));
+    void w.close();
+    const compressed = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+    const header = new TextEncoder().encode('%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode >>\nstream\n');
+    const footer = new TextEncoder().encode('\nendstream\nendobj\n%%EOF');
+    const pdfBytes = new Uint8Array(header.length + compressed.length + footer.length);
+    pdfBytes.set(header, 0);
+    pdfBytes.set(compressed, header.length);
+    pdfBytes.set(footer, header.length + compressed.length);
+
+    const pdfOut = await extractContractFromFile(new File([pdfBytes], 'lease.pdf', { type: 'application/pdf' }));
+    assert.ok(pdfOut.text.includes('Clause 4.2 Early Termination'));
+
+    // Encrypted PDF rejected
+    const encPdf = new File(['%PDF-1.4\n/Encrypt << >>\n%%EOF'], 'locked.pdf', { type: 'application/pdf' });
+    await assert.rejects(() => extractContractFromFile(encPdf), /encrypted/i);
+
+    // Decompression bomb (> 1 MB inflated) aborted
+    const bombPayload = new TextEncoder().encode(' '.repeat(MAX_INFLATED_PDF_BYTES + 8192));
+    const csBomb = new CompressionStream('deflate');
+    const wb = csBomb.writable.getWriter();
+    void wb.write(bombPayload);
+    void wb.close();
+    const compBomb = new Uint8Array(await new Response(csBomb.readable).arrayBuffer());
+    const bombPdf = new Uint8Array(header.length + compBomb.length + footer.length);
+    bombPdf.set(header, 0);
+    bombPdf.set(compBomb, header.length);
+    bombPdf.set(footer, header.length + compBomb.length);
+
+    await assert.rejects(
+      () => extractContractFromFile(new File([bombPdf], 'bomb.pdf', { type: 'application/pdf' })),
+      /1 MB inflated safety cap/,
+    );
+  });
+
+  it('redacts emails, SSN, PAN, 16-digit cards without leaking last 4 digits, Aadhaar, and phone numbers', () => {
+    const sample =
+      'Email: alice@example.com | SSN: 123-45-6789 | PAN: ABCDE1234F | Card: 4111-1111-1111-1111 | Card2: 4111 2222 3333 4444 | Aadhaar: 2345 6789 0123 | Phone: (555) 123-4567 | Rent: $2,800';
+    const { redacted, count } = redactPiiText(sample);
+    assert.equal(count, 7);
+    assert.ok(redacted.includes('[REDACTED_EMAIL]'));
+    assert.ok(redacted.includes('[REDACTED_SSN]'));
+    assert.ok(redacted.includes('[REDACTED_PAN]'));
+    assert.ok(redacted.includes('[REDACTED_AADHAAR]'));
+    assert.ok(redacted.includes('[REDACTED_PHONE]'));
+    assert.ok(redacted.includes('$2,800'), 'Currency amounts must not be redacted');
+    assert.ok(!redacted.includes('4111'), 'Card prefix must be redacted');
+    assert.ok(!redacted.includes('1111'), 'Card last 4 digits must NOT leak via Aadhaar regex');
+    assert.ok(!redacted.includes('4444'), 'Space-separated card last 4 digits must NOT leak');
+    assert.equal((redacted.match(/\[REDACTED_CARD\]/g) ?? []).length, 2);
+  });
+
+  it('hardens untrusted LLM AST JSON parsing, validation caps, log sanitization, and per-rule timeline deadlock status', async () => {
+    const cleaned = parseUntrustedJson(
+      '{"__proto__":{"x":1},"constructor":{"y":2},"prototype":{"z":3},"ok":true}',
+    ) as Record<string, unknown>;
+    assert.equal(Object.prototype.hasOwnProperty.call(cleaned, '__proto__'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(cleaned, 'constructor'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(cleaned, 'prototype'), false);
+    assert.equal(cleaned.ok, true);
+
+    const lease = SAMPLE_CONTRACTS.find((c) => c.id === 'residential-lease')!;
+    // Reject non-finite numeric literal
+    assert.throws(
+      () =>
+        validateContractAST({
+          ...lease,
+          clauses: [
+            {
+              ...lease.clauses[0],
+              conditionAST: { kind: 'literal', value: Number.POSITIVE_INFINITY },
+            },
+          ],
+        }),
+      /Invalid or too-deep/,
+    );
+    // Reject excessive states & transitions
+    assert.throws(
+      () =>
+        validateContractAST({
+          ...lease,
+          states: Array.from({ length: MAX_STATES + 1 }, (_, i) => ({
+            ...lease.states[0],
+            id: `s_${i}`,
+          })),
+        }),
+      /MAX_STATES/,
+    );
+    assert.throws(
+      () =>
+        validateContractAST({
+          ...lease,
+          transitions: Array.from({ length: MAX_TRANSITIONS + 1 }, (_, i) => ({
+            ...lease.transitions[0],
+            id: `t_${i}`,
+          })),
+        }),
+      /MAX_TRANSITIONS/,
+    );
+    // Reject invalid effect direction
+    assert.throws(
+      () =>
+        validateContractAST({
+          ...lease,
+          clauses: [
+            {
+              ...lease.clauses[0],
+              effects: [{ ...lease.clauses[0].effects[0], direction: 'bogus' }],
+            },
+          ],
+        }),
+      /Invalid effect direction/,
+    );
+
+    // Log injection sanitization
+    assert.equal(sanitizeLogPath('/api/health\r\nFORGED%0d%0aLINE'), '/api/healthFORGEDLINE');
+
+    // Per-rule timeline deadlock isolation
+    const twoRuleAst: ContractAST = {
+      ...lease,
+      timelineEvents: [],
+      cureWindowRules: [
+        {
+          id: 'deadlocked',
+          label: 'Impossible Rule',
+          clauseRef: 'Clause A',
+          noticeWindowDays: 30,
+          curePeriodDays: 3,
+          deliveryLeadDays: 7,
+        },
+        {
+          id: 'healthy',
+          label: 'Valid Rule',
+          clauseRef: 'Clause B',
+          noticeWindowDays: 30,
+          curePeriodDays: 10,
+          deliveryLeadDays: 5,
+        },
+      ],
+    };
+    const tl = evaluateTimeline(twoRuleAst, { ...getDefaultInputs(lease), noticeDaysGiven: 15 });
+    assert.ok(tl);
+    const deadEv = tl.events.find((e) => e.id === 'cure_deadlocked');
+    const okEv = tl.events.find((e) => e.id === 'cure_healthy');
+    assert.equal(deadEv?.status, 'deadlock');
+    assert.equal(okEv?.status, 'warning');
+
+    // Custom ServerOptions rate-limit config respected
+    const customSrv = createClauseSimServer({ postLimitPerMin: 2, compileLimitPerMin: 1 });
+    await new Promise<void>((resolve) => customSrv.listen(0, '127.0.0.1', () => resolve()));
+    const addr = customSrv.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 3005;
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      const r1 = await fetch(`${base}/api/evaluate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contractId: 'residential-lease', inputs: {} }),
+      });
+      const r2 = await fetch(`${base}/api/evaluate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contractId: 'residential-lease', inputs: {} }),
+      });
+      const r3 = await fetch(`${base}/api/evaluate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contractId: 'residential-lease', inputs: {} }),
+      });
+      assert.equal(r1.status, 200);
+      assert.equal(r2.status, 200);
+      assert.equal(r3.status, 429);
+      assert.equal(r1.headers.get('x-ratelimit-limit'), '2');
+    } finally {
+      customSrv.close();
+    }
+  });
+
+  it('maintains parity between contracts/openapi.json routes and live HTTP router, and rejects malformed Host headers with 400', async () => {
+    const specPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../contracts/openapi.json');
+    const spec = JSON.parse(fs.readFileSync(specPath, 'utf8')) as {
+      openapi: string;
+      paths: Record<string, Record<string, unknown>>;
+    };
+    assert.equal(spec.openapi, '3.1.0');
+
+    const srv = createClauseSimServer();
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
+    const addr = srv.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 3005;
+    const base = `http://127.0.0.1:${port}`;
+
+    try {
+      const sampleBodies: Record<string, object> = {
+        '/api/evaluate': { contractId: 'residential-lease', inputs: {} },
+        '/api/analyze': { contractId: 'residential-lease' },
+        '/api/sweep2d': { contractId: 'residential-lease', varX: 'daysEarlyTermination', varY: 'noticeDaysGiven', gridSize: 6 },
+        '/api/goalseek': { contractId: 'residential-lease', maxExposure: 0 },
+        '/api/compile': { title: 'Spec Parity Check', rawText: 'Clause 1.1 Notice: Cancel with 30 days written notice or pay $500 penalty.' },
+      };
+
+      for (const [routeTemplate, methods] of Object.entries(spec.paths)) {
+        const concreteRoute = routeTemplate.replace('{id}', 'residential-lease');
+        for (const method of Object.keys(methods)) {
+          const upper = method.toUpperCase();
+          const resp = await fetch(`${base}${concreteRoute}`, {
+            method: upper,
+            headers: upper === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+            body: upper === 'POST' ? JSON.stringify(sampleBodies[routeTemplate] ?? {}) : undefined,
+          });
+          assert.equal(resp.status, 200, `OpenAPI route ${upper} ${routeTemplate} expected 200, got ${resp.status}`);
+        }
+      }
+
+      // Malformed Host header returns clean 400 instead of unhandled rejection
+      const badHostStatus = await new Promise<number>((resolve, reject) => {
+        const req = http.request(
+          { host: '127.0.0.1', port, path: '/healthz', method: 'GET', headers: { Host: 'bad host:invalid' } },
+          (r) => {
+            r.resume();
+            resolve(r.statusCode ?? 0);
+          },
+        );
+        req.on('error', reject);
+        req.end();
+      });
+      assert.equal(badHostStatus, 400);
+    } finally {
+      srv.close();
     }
   });
 });

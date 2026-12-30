@@ -27,7 +27,7 @@ jobs:
       - name: Run headless CDP E2E smoke test (skips cleanly if browser missing)
         run: npm run test:e2e
 
-      - name: Verify client TypeScript stripping and zero innerHTML
+      - name: Verify client TypeScript stripping and safe-DOM invariants
         run: |
           node --input-type=module << 'EOF'
           import fs from 'node:fs';
@@ -37,16 +37,19 @@ jobs:
           const files = [
             'shared/schema.ts',
             'shared/statutes.ts',
+            'shared/redact.ts',
             'client/src/dom.ts',
             'client/src/pdfExtractor.ts',
             'client/src/graph.ts',
             'client/src/app.ts',
           ];
 
+          const forbidden = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new\s+Function\s*\(|style\s*=\s*["']/;
+
           for (const file of files) {
             const raw = fs.readFileSync(file, 'utf8');
-            if (raw.includes('innerHTML')) {
-              console.error(`Security check failed: ${file} contains innerHTML`);
+            if (forbidden.test(raw)) {
+              console.error(`Security check failed: ${file} contains a forbidden DOM/eval/inline-style pattern`);
               process.exit(1);
             }
             const js = stripTypeScriptTypes(raw, { mode: 'strip' });
@@ -58,7 +61,7 @@ jobs:
               console.error(`Syntax check failed for ${file}:\n${res.stderr}`);
               process.exit(1);
             }
-            console.log(`${file}: SYNTAX OK & ZERO innerHTML`);
+            console.log(`${file}: SYNTAX OK & SAFE DOM`);
           }
           EOF
 

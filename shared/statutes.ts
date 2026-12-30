@@ -278,7 +278,7 @@ export function applyStatutoryOverrides(
       matchedRule = applicableRules.find((r) => r.ruleKind === 'suspension_right_protected');
       enforceableAmount = 0;
     }
-    // 4. Coverage forfeiture cliff void (100% denial -> 20% proportional deductible/admin cap or 0)
+    // 4. Coverage forfeiture cliff void (100% denial -> 10% proportional deductible/admin cap)
     else if (
       item.direction === 'forfeiture' &&
       tags.has('voids_coverage') &&

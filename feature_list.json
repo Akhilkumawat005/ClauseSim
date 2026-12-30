@@ -6,92 +6,92 @@
     {
       "id": "REQ-01",
       "title": "Typed ContractAST & Deterministic Rule Engine",
-      "implementation": ["shared/schema.ts", "server/src/engine.ts"],
-      "test": "server/src/engine.test.ts",
+      "implementation": ["shared/schema.ts", "server/src/engine.ts", "server/src/compiler.ts"],
+      "test": "server/src/engine.test.ts (npm test: 20/20 pass)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-02",
       "title": "Bounded Model Checker (Contradictions, Deadlocks, Penalty Cliffs)",
       "implementation": ["server/src/engine.ts"],
-      "test": "server/src/engine.test.ts",
+      "test": "server/src/engine.test.ts (npm test: 20/20 pass)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-03",
       "title": "Live Fair Counter-Proposal Redlines & Email Generator",
       "implementation": ["server/src/contracts.ts", "server/src/engine.ts", "client/src/app.ts"],
-      "test": "server/src/engine.test.ts",
+      "test": "Engine redline math verified in server/src/engine.test.ts; email UI DOM syntax-checked only",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-04",
       "title": "Print-Ready Legal Risk Brief (@media print)",
       "implementation": ["client/index.html", "client/src/styles.css", "client/src/app.ts", "client/src/graph.ts"],
-      "test": "client TS stripping & safe-DOM check",
-      "status": "VERIFIED"
+      "test": "TS stripping & safe-DOM gate only; rendered print layout not yet exercised in browser",
+      "status": "IMPLEMENTED — NOT VERIFIED"
     },
     {
       "id": "REQ-05",
       "title": "2D Penalty Cliff Heatmap & 1D Sensitivity Curve",
       "implementation": ["server/src/engine.ts", "server/src/index.ts", "client/src/app.ts"],
-      "test": "server/src/engine.test.ts",
+      "test": "server/src/engine.test.ts (sweep2D + POST /api/sweep2d)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-06",
       "title": "Multi-Step Timeline & Cure-Window Deadlock Evaluation",
       "implementation": ["shared/schema.ts", "server/src/engine.ts", "server/src/contracts.ts", "client/src/app.ts"],
-      "test": "server/src/engine.test.ts",
+      "test": "server/src/engine.test.ts (evaluateTimeline + per-rule deadlock isolation)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-07",
       "title": "Clause Blast-Radius Highlighting & Accessible State Graph",
       "implementation": ["client/src/graph.ts", "client/src/app.ts", "client/src/styles.css"],
-      "test": "client TS stripping & safe-DOM check",
-      "status": "VERIFIED"
+      "test": "TS stripping & safe-DOM gate only; interactive click/keyboard focus awaits browser E2E",
+      "status": "IMPLEMENTED — NOT VERIFIED"
     },
     {
       "id": "REQ-08",
       "title": "Strict Character-Offset Citation Grounding Verifier",
       "implementation": ["server/src/compiler.ts", "server/src/engine.ts", "client/src/app.ts"],
-      "test": "server/src/engine.test.ts",
+      "test": "server/src/engine.test.ts (grounded & ungrounded literal checks)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-09",
       "title": "Jurisdiction & Statutory Override Layer (CA, NY, EU, India 1872)",
       "implementation": ["shared/statutes.ts", "server/src/engine.ts", "server/src/index.ts", "client/src/app.ts"],
-      "test": "server/src/engine.test.ts",
+      "test": "server/src/engine.test.ts (all 4 jurisdictions + GET /api/statutes)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-10",
       "title": "Goal-Seek Safe Path Finder (Min Normalized L1 Solver)",
       "implementation": ["server/src/engine.ts", "server/src/index.ts", "client/src/app.ts"],
-      "test": "server/src/engine.test.ts",
+      "test": "server/src/engine.test.ts (feasible, infeasible & POST /api/goalseek)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-11",
       "title": "Side-by-Side Contract Comparison Mode",
       "implementation": ["client/src/app.ts"],
-      "test": "client TS stripping & safe-DOM check",
-      "status": "VERIFIED"
+      "test": "TS stripping & safe-DOM gate only; Compare modal DOM awaits browser E2E",
+      "status": "IMPLEMENTED — NOT VERIFIED"
     },
     {
       "id": "REQ-12",
       "title": "Client-Side File Drop (.txt/.md/.pdf) & Local PII Redaction",
-      "implementation": ["client/src/pdfExtractor.ts", "client/src/app.ts"],
-      "test": "client TS stripping & safe-DOM check",
+      "implementation": ["client/src/pdfExtractor.ts", "shared/redact.ts", "client/src/app.ts"],
+      "test": "server/src/engine.test.ts (extractContractFromFile 100KB/FlateDecode/encrypted/1MB bomb + redactPiiText)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-13",
-      "title": "HTTP Hardening, CSP, Rate Limits, Probes & Graceful Shutdown",
-      "implementation": ["server/src/index.ts", "SECURITY.md"],
-      "test": "server/src/engine.test.ts",
+      "title": "HTTP Hardening, CSP, Rate Limits, Log Sanitization, Probes & Graceful Shutdown",
+      "implementation": ["server/src/index.ts", "server/src/compiler.ts", "contracts/openapi.json", "Dockerfile", "render.yaml", "SECURITY.md", ".github/workflows/ci.yml"],
+      "test": "server/src/engine.test.ts (20/20 pass incl. OpenAPI 3.1 parity & malformed Host 400) + upgraded safe-DOM CI gate",
       "status": "VERIFIED"
     },
     {
@@ -100,7 +100,15 @@
       "implementation": ["server/src/e2e.smoke.ts"],
       "test": "npm run test:e2e",
       "status": "BLOCKED",
-      "notes": "Verified locally by owner on Windows Chrome/Edge; skipped inside restricted sandbox where headless CDP port binding is unavailable."
+      "notes": "Skipped inside restricted sandbox (headless CDP endpoint did not start within timeout); run locally in PowerShell with Chrome/Edge."
+    },
+    {
+      "id": "REQ-15",
+      "title": "Live Cloud Deployment (Render Blueprint)",
+      "implementation": ["Dockerfile", "render.yaml"],
+      "test": "Live /healthz and /readyz checks",
+      "status": "BLOCKED",
+      "notes": "Awaiting owner git push to GitHub and Render Blueprint apply."
     }
   ]
 }

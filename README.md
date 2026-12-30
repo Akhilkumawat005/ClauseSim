@@ -77,13 +77,14 @@ flowchart LR
 clausesim/
 ├── shared/
 │   ├── schema.ts           # Strict typed ContractAST, ExprNode, Timeline, Sweep2D, SafePath schemas
-│   └── statutes.ts         # Static statutory overlays (CA, NY, EU Consumer, Indian Contract Act 1872)
+│   ├── statutes.ts         # Static statutory overlays (CA, NY, EU Consumer, Indian Contract Act 1872)
+│   └── redact.ts           # Single-source client/test PII scrubber (email, SSN, PAN, card, Aadhaar, phone)
 ├── server/src/
-│   ├── index.ts            # Hardened Node 24 HTTP server, CSP headers, rate limiter, TS stripper
+│   ├── index.ts            # Hardened Node 24 HTTP server, CSP, rate limits, /healthz, /readyz, TS stripper
 │   ├── engine.ts           # Deterministic AST interpreter, FSM traverser, model checker, 2D sweep, Goal-Seek
 │   ├── compiler.ts         # Offline heuristic legal parser + optional Gemini 4 Hydrogen AST compiler
 │   ├── contracts.ts        # 4 built-in multi-clause contracts with redlines, timelines & grounded spans
-│   ├── engine.test.ts      # 16 unit & HTTP security tests (node:test)
+│   ├── engine.test.ts      # 20 unit, PII-redaction, OpenAPI parity & HTTP security tests (node:test)
 │   └── e2e.smoke.ts        # Zero-dependency headless Chrome/Edge CDP E2E smoke suite
 ├── client/
 │   ├── index.html          # Shell + persistent muted legal disclaimer + print-brief mount
@@ -94,10 +95,21 @@ clausesim/
 │       ├── dom.ts          # createElement / createElementNS + textContent helpers (zero innerHTML)
 │       ├── pdfExtractor.ts # Zero-dep .txt/.md/.pdf extractor with 100 KB text & 1 MB deflate caps
 │       └── styles.css      # Restrained dark theme, tabular numerals & @media print Risk Brief
-├── .github/workflows/ci.yml# Node 24 CI: unit tests, TS stripping, safe-DOM audit, Gitleaks secret scan
-├── Dockerfile              # node:24-alpine container (non-root USER node, healthcheck)
-├── render.yaml             # One-click Render Blueprint deployment config
+├── contracts/
+│   └── openapi.json        # Canonical OpenAPI 3.1.0 API specification (parity-tested)
+├── docs/
+│   ├── prd.md              # Product requirements (EARS), scope ceiling, privacy & limitations
+│   └── adr/
+│       └── 001-deterministic-ast-engine.md # Architecture Decision Record
+├── .github/workflows/ci.yml# Node 24 CI: unit tests, E2E smoke, TS stripping, safe-DOM audit, Gitleaks scan
+├── Dockerfile              # node:24-alpine container (non-root USER node, /healthz healthcheck)
+├── render.yaml             # One-click Render Blueprint deployment config (/readyz readiness probe)
 ├── .env.example            # Optional HOST, PORT, TRUST_PROXY, GEMINI_API_KEY template
+├── AGENTS.md               # Concise operating contract & verified commands for coding agents
+├── DESIGN.md               # CSS token inventory, typography, layout & print brief contract
+├── VOICE.md                # Terminology, microcopy, disclaimer & error-message guide
+├── feature_list.json       # Requirement traceability & verification status matrix
+├── progress.md             # Verified progress, adversarial audit log & owner handover
 ├── SECURITY.md             # Threat model, built-in defenses & vulnerability reporting
 └── LICENSE                 # MIT License (Copyright 2026 Akhilesh Kumawat)
 ```
@@ -164,6 +176,8 @@ See [SECURITY.md](SECURITY.md) for the full threat model. Key built-in protectio
 
 | Method | Endpoint | Purpose |
 |---|---|---|
+| `GET` | `/healthz` | Process liveness probe (`Dockerfile` healthcheck) |
+| `GET` | `/readyz` | Readiness probe (`503` during graceful shutdown; Render `healthCheckPath`) |
 | `GET` | `/api/health` | Engine health, loaded count, `cloudLlmEnabled` boolean |
 | `GET` | `/api/statutes` | Supported jurisdictions and statutory rules |
 | `GET` | `/api/contracts` | All contracts with baseline analysis & default evaluation |
@@ -179,7 +193,7 @@ See [SECURITY.md](SECURITY.md) for the full threat model. Key built-in protectio
 ## Running Locally (Node.js v24+)
 
 ```bash
-# 1. Run unit & HTTP security tests (16 tests)
+# 1. Run unit, PII-redaction, OpenAPI parity & HTTP security tests (20 tests)
 npm test
 
 # 2. Run headless Chrome/Edge CDP E2E smoke test

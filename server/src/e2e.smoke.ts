@@ -234,8 +234,67 @@ async function main(): Promise<void> {
       'Switching jurisdiction should update enforceable exposure display',
     );
 
+    // Verify Timeline & Cure Window dock tab renders staggered SVG
+    await cdp.eval<void>(`document.getElementById('dock-tab-timeline')?.click()`);
+    await sleep(200);
+    const hasTimelineSvg = await cdp.eval<boolean>(`Boolean(document.querySelector('.timeline-svg'))`);
+    assert.ok(hasTimelineSvg, 'Timeline & Cure Window tab should render .timeline-svg');
+
+    // Verify Typed AST & Eval Trace tab renders non-collapsed JSON viewer & wrapped binding chips
+    await cdp.eval<void>(`document.getElementById('tab-ast')?.click()`);
+    await sleep(200);
+    const jsonBoxHeight = await cdp.eval<number>(
+      `document.querySelector('.json-box')?.clientHeight ?? 0`,
+    );
+    assert.ok(jsonBoxHeight >= 200, `AST JSON viewer should not collapse (height=${jsonBoxHeight})`);
+    const bindingChipCount = await cdp.eval<number>(`document.querySelectorAll('.binding-chip').length`);
+    assert.ok(bindingChipCount > 0, 'Eval Trace should render wrapped .binding-chip elements');
+
+    // Verify Blast Radius click on a state node and Escape clear (REQ-07)
+    await cdp.eval<void>(`document.querySelector('.state-node')?.click()`);
+    await sleep(150);
+    const hasBlast = await cdp.eval<boolean>(`Boolean(document.querySelector('.blast-strip'))`);
+    assert.ok(hasBlast, 'Clicking a state node should activate Blast Radius strip');
+    await cdp.eval<void>(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
+    await sleep(150);
+    const blastCleared = await cdp.eval<boolean>(`!document.querySelector('.blast-strip')`);
+    assert.ok(blastCleared, 'Escape key should clear Blast Radius focus');
+
+    // Verify Compare Mode modal opens with dialog semantics and closes on Escape (REQ-11)
+    await cdp.eval<void>(`document.getElementById('btn-compare-mode')?.click()`);
+    await sleep(150);
+    const compareOpen = await cdp.eval<boolean>(
+      `Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))`,
+    );
+    assert.ok(compareOpen, 'Compare modal should open with role="dialog" and aria-modal="true"');
+    await cdp.eval<void>(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
+    await sleep(150);
+
+    // Verify Compile modal opens with accessible dialog attributes, PII redaction works, and Escape closes it (REQ-12)
+    await cdp.eval<void>(`document.getElementById('btn-open-compile')?.click()`);
+    await sleep(150);
+    const modalOpen = await cdp.eval<boolean>(
+      `Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))`,
+    );
+    assert.ok(modalOpen, 'Compile modal should have role="dialog" and aria-modal="true"');
+    await cdp.eval<void>(`(() => {
+      const ta = document.getElementById('compile-text');
+      ta.value = 'Contact alice@example.com card 4111-2222-3333-4444 about Clause 1.1.';
+      document.getElementById('btn-redact-pii')?.click();
+    })()`);
+    await sleep(120);
+    const scrubbedText = await cdp.eval<string>(`document.getElementById('compile-text')?.value ?? ''`);
+    assert.ok(scrubbedText.includes('[REDACTED_EMAIL]'), 'Redact PII should mask email');
+    assert.ok(scrubbedText.includes('[REDACTED_CARD]') && !scrubbedText.includes('4444'), 'Redact PII should mask full 16-digit card');
+    await cdp.eval<void>(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
+    await sleep(150);
+    const modalClosed = await cdp.eval<boolean>(
+      `!document.querySelector('[role="dialog"][aria-modal="true"]')`,
+    );
+    assert.ok(modalClosed, 'Escape key should close open modal');
+
     assert.equal(cdp.pageErrors.length, 0, `Expected 0 page/console errors, got: ${cdp.pageErrors.join('; ')}`);
-    console.log('[e2e.smoke] PASS: Headless browser verified graph rendering, slider update, jurisdiction override, and 0 console errors.');
+    console.log('[e2e.smoke] PASS: Headless browser verified graph, slider, jurisdiction, timeline, AST viewer, blast radius, compare modal, PII redact, and 0 console errors.');
   } finally {
     try {
       await cdp?.send('Browser.close');
