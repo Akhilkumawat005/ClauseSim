@@ -1,4 +1,5 @@
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,7 @@ const SHARED_DIR = path.resolve(PROJECT_ROOT, 'shared');
 export const MAX_POST_BYTES = 102_400; // 100 KB strict POST body cap
 export const COMPILE_RATE_LIMIT_PER_MIN = 20;
 export const POST_RATE_LIMIT_PER_MIN = 120;
+export const MAX_CUSTOM_CONTRACTS = 25;
 
 const VALID_JURISDICTIONS = new Set<JurisdictionId>([
   'none',
@@ -50,8 +52,26 @@ export const SECURITY_HEADERS: Record<string, string> = {
 };
 
 const contractStore = new Map<string, ContractAST>();
+const builtInIds = new Set<string>();
+const customOrder: string[] = [];
 for (const c of SAMPLE_CONTRACTS) {
   contractStore.set(c.id, c);
+  builtInIds.add(c.id);
+}
+
+function storeCompiledContract(ast: ContractAST): ContractAST {
+  // Never allow untrusted compile payloads to overwrite built-in contract IDs or pollute keys
+  const safeId = `custom-${crypto.randomUUID().slice(0, 8)}`;
+  const stored: ContractAST = { ...ast, id: safeId };
+  contractStore.set(safeId, stored);
+  customOrder.push(safeId);
+  while (customOrder.length > MAX_CUSTOM_CONTRACTS) {
+    const oldest = customOrder.shift();
+    if (oldest && !builtInIds.has(oldest)) {
+      contractStore.delete(oldest);
+    }
+  }
+  return stored;
 }
 
 class PayloadTooLargeError extends Error {
@@ -85,7 +105,12 @@ export function safeJsonParse(raw: string): unknown {
   }
 }
 
-function sendJson(res: http.ServerResponse, status: number, payload: unknown, extraHeaders?: Record<string, string>): void {
+function sendJson(
+  res: http.ServerResponse,
+  status: number,
+  payload: unknown,
+  extraHeaders?: Record<string, string>,
+): void {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     ...SECURITY_HEADERS,
@@ -161,7 +186,10 @@ function createRateLimiter() {
   const compileBuckets = new Map<string, RateBucket>();
   const postBuckets = new Map<string, RateBucket>();
 
-  return (ip: string, isCompile: boolean): { allowed: boolean; retryAfterSec: number } => {
+  return (
+    ip: string,
+    isCompile: boolean,
+  ): { allowed: boolean; retryAfterSec: number; limit: number; remaining: number; resetSec: number } => {
     const now = Date.now();
     const map = isCompile ? compileBuckets : postBuckets;
     const limit = isCompile ? COMPILE_RATE_LIMIT_PER_MIN : POST_RATE_LIMIT_PER_MIN;
@@ -174,15 +202,35 @@ function createRateLimiter() {
 
     const existing = map.get(ip);
     if (!existing || existing.resetAt <= now) {
-      map.set(ip, { count: 1, resetAt: now + 60_000 });
-      return { allowed: true, retryAfterSec: 0 };
+      const resetAt = now + 60_000;
+      map.set(ip, { count: 1, resetAt });
+      return {
+        allowed: true,
+        retryAfterSec: 0,
+        limit,
+        remaining: Math.max(0, limit - 1),
+        resetSec: Math.ceil(resetAt / 1000),
+      };
     }
 
+    const resetSec = Math.ceil(existing.resetAt / 1000);
     if (existing.count >= limit) {
-      return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)) };
+      return {
+        allowed: false,
+        retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+        limit,
+        remaining: 0,
+        resetSec,
+      };
     }
     existing.count += 1;
-    return { allowed: true, retryAfterSec: 0 };
+    return {
+      allowed: true,
+      retryAfterSec: 0,
+      limit,
+      remaining: Math.max(0, limit - existing.count),
+      resetSec,
+    };
   };
 }
 
@@ -291,8 +339,9 @@ export interface ServerOptions {
   postLimitPerMin?: number;
 }
 
-export function createClauseSimServer(_opts: ServerOptions = {}): http.Server {
+export function createClauseSimServer(_opts: ServerOptions = {}): http.Server & { setShuttingDown?: (val: boolean) => void } {
   const checkRateLimit = createRateLimiter();
+  let isShuttingDown = false;
 
   const server = http.createServer(async (req, res) => {
     const startMs = Date.now();
@@ -330,6 +379,9 @@ export function createClauseSimServer(_opts: ServerOptions = {}): http.Server {
             : '';
         const clientIp = forwarded || req.socket.remoteAddress || 'unknown';
         const rate = checkRateLimit(clientIp, pathname === '/api/compile');
+        res.setHeader('X-RateLimit-Limit', String(rate.limit));
+        res.setHeader('X-RateLimit-Remaining', String(rate.remaining));
+        res.setHeader('X-RateLimit-Reset', String(rate.resetSec));
         if (!rate.allowed) {
           sendJson(
             res,
@@ -341,7 +393,7 @@ export function createClauseSimServer(_opts: ServerOptions = {}): http.Server {
         }
       }
 
-      if (method === 'GET' && pathname === '/api/health') {
+      if (method === 'GET' && (pathname === '/api/health' || pathname === '/healthz')) {
         sendJson(res, 200, {
           ok: true,
           engine: 'ClauseSim Deterministic AST Rule Engine v2.0',
@@ -349,6 +401,15 @@ export function createClauseSimServer(_opts: ServerOptions = {}): http.Server {
           cloudLlmEnabled: Boolean(process.env.GEMINI_API_KEY),
           maxPostBytes: MAX_POST_BYTES,
         });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/readyz') {
+        if (isShuttingDown) {
+          sendJson(res, 503, { ready: false, reason: 'Shutting down' });
+          return;
+        }
+        sendJson(res, 200, { ready: true, contractsLoaded: contractStore.size });
         return;
       }
 
@@ -369,7 +430,13 @@ export function createClauseSimServer(_opts: ServerOptions = {}): http.Server {
       }
 
       if (method === 'GET' && pathname.startsWith('/api/contracts/')) {
-        const id = decodeURIComponent(pathname.slice('/api/contracts/'.length));
+        let id: string;
+        try {
+          id = decodeURIComponent(pathname.slice('/api/contracts/'.length));
+        } catch {
+          sendJson(res, 400, { error: 'Malformed contract identifier.' });
+          return;
+        }
         const contract = contractStore.get(id);
         if (!contract) {
           sendJson(res, 404, { error: 'Requested contract was not found.' });
@@ -503,12 +570,16 @@ export function createClauseSimServer(_opts: ServerOptions = {}): http.Server {
           sendJson(res, 400, { error: 'Please provide at least 20 characters of contract text.' });
           return;
         }
-        const { ast, engineUsed, warning } = await compileContractText(body.rawText, {
-          title: typeof body.title === 'string' ? body.title : undefined,
+        const safeTitle =
+          typeof body.title === 'string' && body.title.trim().length > 0
+            ? body.title.trim().slice(0, 120)
+            : undefined;
+        const { ast: rawAst, engineUsed, warning } = await compileContractText(body.rawText, {
+          title: safeTitle,
           mode: body.mode,
           apiKey: typeof body.apiKey === 'string' ? body.apiKey : undefined,
         });
-        contractStore.set(ast.id, ast);
+        const ast = storeCompiledContract(rawAst);
         const jurisdiction = parseJurisdiction(body.jurisdiction);
         const analysis = analyzeContract(ast, jurisdiction);
         const defaultEval = evaluateContract(ast, getDefaultInputs(ast), jurisdiction);
@@ -546,7 +617,11 @@ export function createClauseSimServer(_opts: ServerOptions = {}): http.Server {
   server.requestTimeout = 15_000;
   server.keepAliveTimeout = 5_000;
 
-  return server;
+  return Object.assign(server, {
+    setShuttingDown(val: boolean) {
+      isShuttingDown = val;
+    },
+  });
 }
 
 const isMain =
@@ -558,4 +633,15 @@ if (isMain) {
   server.listen(PORT, HOST, () => {
     console.log(`ClauseSim Deterministic Engine & UI listening on http://${HOST}:${PORT}`);
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}; draining HTTP listener...`);
+    server.setShuttingDown?.(true);
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }

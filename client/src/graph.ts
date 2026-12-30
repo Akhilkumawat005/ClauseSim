@@ -361,6 +361,9 @@ export class StateGraphCanvas {
         'div',
         {
           className: cls,
+          role: 'button',
+          tabindex: '0',
+          'aria-label': `${s.clauseRef ?? 'State'}: ${s.label} — ${s.subtitle}`,
           'data-node-id': s.id,
           'data-clause-ref': s.clauseRef ?? '',
           styles: { left: `${pos.x}px`, top: `${pos.y}px` },
@@ -369,6 +372,15 @@ export class StateGraphCanvas {
         el('div', { className: 'node-title', textContent: s.label }),
         el('div', { className: 'node-sub', textContent: s.subtitle }),
       );
+
+      nodeEl.addEventListener('keydown', (e: KeyboardEvent) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (s.clauseRef) {
+            this.onSelectClauseRef(s.clauseRef);
+          }
+        }
+      });
 
       nodeEl.addEventListener('mousedown', (e: MouseEvent) => {
         e.stopPropagation();

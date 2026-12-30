@@ -121,12 +121,15 @@ export async function extractContractFromFile(file: File): Promise<ExtractedFile
   const name = file.name.toLowerCase();
 
   if (name.endsWith('.txt') || name.endsWith('.md') || file.type.startsWith('text/')) {
-    const raw = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-      reader.onerror = () => reject(new Error('Failed to read text file.'));
-      reader.readAsText(file);
-    });
+    const raw =
+      typeof file.text === 'function'
+        ? await file.text()
+        : await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+            reader.onerror = () => reject(new Error('Failed to read text file.'));
+            reader.readAsText(file);
+          });
     const clamped = clampText(raw);
     return {
       text: clamped.text,

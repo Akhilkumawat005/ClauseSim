@@ -1356,6 +1356,42 @@ input[type='range']::-webkit-slider-thumb:hover {
   cursor: pointer;
 }
 
+.error-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: rgba(239, 68, 68, 0.14);
+  border-left: 3px solid var(--crimson);
+  color: #fecaca;
+  font-size: 11.5px;
+}
+
+.btn:focus-visible,
+.chip-btn:focus-visible,
+.tab-btn:focus-visible,
+.header-select:focus-visible,
+.select-input:focus-visible,
+.toggle-btn:focus-visible,
+.state-node:focus-visible,
+.clause-card:focus-visible,
+.dropdown-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edge-path.active,
+  .edge-path.trap-active {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
 @media (max-width: 1180px) {
   .workbench {
     grid-template-columns: 315px 1fr 340px;

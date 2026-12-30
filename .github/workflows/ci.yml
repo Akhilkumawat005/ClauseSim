@@ -24,6 +24,9 @@ jobs:
       - name: Run unit and security tests
         run: npm test
 
+      - name: Run headless CDP E2E smoke test (skips cleanly if browser missing)
+        run: npm run test:e2e
+
       - name: Verify client TypeScript stripping and zero innerHTML
         run: |
           node --input-type=module << 'EOF'

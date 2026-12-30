@@ -280,6 +280,7 @@ class ClauseSimApp {
   private activeScenarioId: string | null = null;
   private selectedClauseRef: string | null = null;
   private blastRadius: BlastRadiusState | null = null;
+  private apiError: string | null = null;
 
   // Navigation & Dock states
   private rightTab: 'document' | 'ast' = 'document';
@@ -370,6 +371,24 @@ class ClauseSimApp {
     });
   }
 
+  private async postJson<T>(url: string, body: unknown): Promise<T> {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = (await resp.json().catch(() => ({}))) as T & { error?: string };
+    if (!resp.ok) {
+      throw new Error(data.error || `Request failed (${resp.status})`);
+    }
+    return data;
+  }
+
+  private setApiError(msg: string | null): void {
+    this.apiError = msg;
+    this.renderCenterDockedAlerts();
+  }
+
   private async init(): Promise<void> {
     clearEl(this.root);
     this.root.appendChild(
@@ -385,19 +404,49 @@ class ClauseSimApp {
         textContent: 'Booting ClauseSim Deterministic Engine...',
       }),
     );
-    const res = await fetch('/api/contracts');
-    const data = (await res.json()) as { contracts: LoadedContract[] };
-    this.contracts = data.contracts;
-    if (this.contracts.length > 0) {
-      this.compareLeftId = this.contracts[0].contract.id;
-      this.compareRightId = (this.contracts[1] ?? this.contracts[0]).contract.id;
-      const restored = this.readBuiltInHash();
-      if (restored) {
-        this.jurisdiction = restored.jurisdiction;
-        this.selectContract(restored.contractId, restored.inputs);
-      } else {
-        this.selectContract(this.contracts[0].contract.id);
+    try {
+      const res = await fetch('/api/contracts');
+      if (!res.ok) throw new Error(`Failed to load contracts (${res.status})`);
+      const data = (await res.json()) as { contracts: LoadedContract[] };
+      this.contracts = data.contracts;
+      if (this.contracts.length > 0) {
+        this.compareLeftId = this.contracts[0].contract.id;
+        this.compareRightId = (this.contracts[1] ?? this.contracts[0]).contract.id;
+        const restored = this.readBuiltInHash();
+        if (restored) {
+          this.jurisdiction = restored.jurisdiction;
+          this.selectContract(restored.contractId, restored.inputs);
+        } else {
+          this.selectContract(this.contracts[0].contract.id);
+        }
       }
+    } catch (err) {
+      clearEl(this.root);
+      this.root.appendChild(
+        el(
+          'div',
+          {
+            styles: {
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '10px',
+              height: '100%',
+              color: '#fca5a5',
+              fontFamily: 'var(--font-mono)',
+            },
+          },
+          el('div', {
+            textContent: `Unable to reach ClauseSim backend: ${err instanceof Error ? err.message : 'Network error'}`,
+          }),
+          el('button', {
+            className: 'btn btn-primary',
+            textContent: 'Retry Connection',
+            onClick: () => void this.init(),
+          }),
+        ),
+      );
     }
   }
 
@@ -485,45 +534,38 @@ class ClauseSimApp {
     if (!entry) return;
     const redlines = Array.from(this.activeRedlineIds);
 
-    const [evalResp, analyzeResp, baseEvalResp] = await Promise.all([
-      fetch('/api/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+    try {
+      const [ev, an, baseEv] = await Promise.all([
+        this.postJson<EvaluationResult>('/api/evaluate', {
           contractId: entry.contract.id,
           inputs: this.inputs,
           jurisdiction: this.jurisdiction,
           activeRedlineIds: redlines,
         }),
-      }),
-      fetch('/api/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        this.postJson<AnalyzeResponse>('/api/analyze', {
           contractId: entry.contract.id,
           jurisdiction: this.jurisdiction,
           activeRedlineIds: redlines,
         }),
-      }),
-      fetch('/api/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        this.postJson<EvaluationResult>('/api/evaluate', {
           contractId: entry.contract.id,
           inputs: this.inputs,
           jurisdiction: this.jurisdiction,
           activeRedlineIds: [],
         }),
-      }),
-    ]);
+      ]);
 
-    this.evaluation = (await evalResp.json()) as EvaluationResult;
-    entry.analysis = (await analyzeResp.json()) as AnalyzeResponse;
-    this.baselineEvaluation = (await baseEvalResp.json()) as EvaluationResult;
+      this.apiError = null;
+      this.evaluation = ev;
+      entry.analysis = an;
+      this.baselineEvaluation = baseEv;
 
-    this.renderTelemetrySummary();
-    this.renderAnomaliesOnly();
-    this.updateDynamicPanels(false);
+      this.renderTelemetrySummary();
+      this.renderAnomaliesOnly();
+      this.updateDynamicPanels(false);
+    } catch (err) {
+      this.setApiError(err instanceof Error ? err.message : 'Evaluation request failed.');
+    }
   }
 
   private async runEvaluation(): Promise<void> {
@@ -532,37 +574,35 @@ class ClauseSimApp {
     const seq = ++this.evalRequestSeq;
     const redlines = Array.from(this.activeRedlineIds);
 
-    const [res, baseRes] = await Promise.all([
-      fetch('/api/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+    try {
+      const [evalResult, baseEval] = await Promise.all([
+        this.postJson<EvaluationResult>('/api/evaluate', {
           contractId: entry.contract.id,
           inputs: this.inputs,
           jurisdiction: this.jurisdiction,
           activeRedlineIds: redlines,
         }),
-      }),
-      redlines.length > 0
-        ? fetch('/api/evaluate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+        redlines.length > 0
+          ? this.postJson<EvaluationResult>('/api/evaluate', {
               contractId: entry.contract.id,
               inputs: this.inputs,
               jurisdiction: this.jurisdiction,
               activeRedlineIds: [],
-            }),
-          })
-        : Promise.resolve(null),
-    ]);
+            })
+          : Promise.resolve(null),
+      ]);
 
-    const evalResult = (await res.json()) as EvaluationResult;
-    if (seq !== this.evalRequestSeq) return;
-    this.evaluation = evalResult;
-    this.baselineEvaluation = baseRes ? ((await baseRes.json()) as EvaluationResult) : evalResult;
-    this.syncBuiltInHash();
-    this.updateDynamicPanels(false);
+      if (seq !== this.evalRequestSeq) return;
+      this.apiError = null;
+      this.evaluation = evalResult;
+      this.baselineEvaluation = baseEval ?? evalResult;
+      this.syncBuiltInHash();
+      this.updateDynamicPanels(false);
+    } catch (err) {
+      if (seq === this.evalRequestSeq) {
+        this.setApiError(err instanceof Error ? err.message : 'Evaluation request failed.');
+      }
+    }
   }
 
   private async refreshVisualMath(): Promise<void> {
@@ -571,11 +611,9 @@ class ClauseSimApp {
     const seq = ++this.sweepRequestSeq;
     const redlines = Array.from(this.activeRedlineIds);
 
-    if (this.mathMode === '2d' && this.mathVarY) {
-      const resp = await fetch('/api/sweep2d', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+    try {
+      if (this.mathMode === '2d' && this.mathVarY) {
+        const data = await this.postJson<Sweep2DResult>('/api/sweep2d', {
           contractId: entry.contract.id,
           inputs: this.inputs,
           varX: this.mathVarX,
@@ -583,38 +621,35 @@ class ClauseSimApp {
           gridSize: 12,
           jurisdiction: this.jurisdiction,
           activeRedlineIds: redlines,
-        }),
-      });
-      if (!resp.ok) return;
-      const data = (await resp.json()) as Sweep2DResult;
-      if (seq !== this.sweepRequestSeq) return;
-      this.sweep2dResult = data;
-      this.renderDockBody();
-    } else {
-      const vDef = entry.contract.variables.find((v) => v.id === this.mathVarX);
-      if (!vDef || vDef.type !== 'number') return;
-      const min = vDef.min ?? 0;
-      const max = vDef.max ?? 100;
-      const count = 16;
-      const pts: Array<{ x: number; exposure: number; enforceable: number }> = [];
-      for (let i = 0; i < count; i++) {
-        const xVal = Math.round(min + ((max - min) * i) / (count - 1));
-        const r = await fetch('/api/evaluate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        });
+        if (seq !== this.sweepRequestSeq) return;
+        this.sweep2dResult = data;
+        this.renderDockBody();
+      } else {
+        const vDef = entry.contract.variables.find((v) => v.id === this.mathVarX);
+        if (!vDef || vDef.type !== 'number') return;
+        const min = vDef.min ?? 0;
+        const max = vDef.max ?? 100;
+        const count = 16;
+        const pts: Array<{ x: number; exposure: number; enforceable: number }> = [];
+        for (let i = 0; i < count; i++) {
+          const xVal = Math.round(min + ((max - min) * i) / (count - 1));
+          const ev = await this.postJson<EvaluationResult>('/api/evaluate', {
             contractId: entry.contract.id,
             inputs: { ...this.inputs, [vDef.id]: xVal },
             jurisdiction: this.jurisdiction,
             activeRedlineIds: redlines,
-          }),
-        });
-        const ev = (await r.json()) as EvaluationResult;
-        pts.push({ x: xVal, exposure: ev.contractualExposure, enforceable: ev.enforceableExposure });
+          });
+          pts.push({ x: xVal, exposure: ev.contractualExposure, enforceable: ev.enforceableExposure });
+        }
+        if (seq !== this.sweepRequestSeq) return;
+        this.sweep1dPoints = pts;
+        this.renderDockBody();
       }
-      if (seq !== this.sweepRequestSeq) return;
-      this.sweep1dPoints = pts;
-      this.renderDockBody();
+    } catch (err) {
+      if (seq === this.sweepRequestSeq) {
+        this.setApiError(err instanceof Error ? err.message : 'Parameter sweep failed.');
+      }
     }
   }
 
@@ -1051,6 +1086,21 @@ class ClauseSimApp {
     const slot = this.root.querySelector('#center-docked-alerts');
     if (!slot || !this.evaluation) return;
     clearEl(slot);
+
+    if (this.apiError) {
+      slot.appendChild(
+        el(
+          'div',
+          { className: 'error-strip', role: 'alert' },
+          el('span', { textContent: `Engine Warning: ${this.apiError}` }),
+          el('button', {
+            className: 'btn btn-ghost btn-sm',
+            textContent: 'Dismiss',
+            onClick: () => this.setApiError(null),
+          }),
+        ),
+      );
+    }
 
     if (this.evaluation.activeConflicts.length > 0) {
       const c = this.evaluation.activeConflicts[0];
@@ -2044,7 +2094,13 @@ class ClauseSimApp {
 
         const card = el(
           'div',
-          { className: cls, 'data-clause-card': c.ref },
+          {
+            className: cls,
+            role: 'button',
+            tabindex: '0',
+            'aria-label': `${c.ref}: ${c.title}`,
+            'data-clause-card': c.ref,
+          },
           el(
             'div',
             { className: 'clause-head' },
@@ -2114,6 +2170,13 @@ class ClauseSimApp {
         card.addEventListener('click', () => {
           this.selectedClauseRef = c.ref;
           this.updateBlastRadiusForRef(c.ref);
+        });
+        card.addEventListener('keydown', (e: KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            this.selectedClauseRef = c.ref;
+            this.updateBlastRadiusForRef(c.ref);
+          }
         });
 
         slot.appendChild(card);
@@ -2385,7 +2448,7 @@ class ClauseSimApp {
           { className: 'modal-backdrop' },
           el(
             'div',
-            { className: 'modal' },
+            { className: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Generated Counter-Proposal Redline Email' },
             el(
               'div',
               { styles: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
@@ -2474,7 +2537,7 @@ class ClauseSimApp {
           { className: 'modal-backdrop' },
           el(
             'div',
-            { className: 'modal modal-wide' },
+            { className: 'modal modal-wide', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Side-by-Side Contract Comparison' },
             el(
               'div',
               { styles: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
@@ -2642,7 +2705,7 @@ class ClauseSimApp {
         { className: 'modal-backdrop' },
         el(
           'div',
-          { className: 'modal' },
+          { className: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Compile Contract Text into Executable AST' },
           el(
             'div',
             { styles: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },

@@ -21,6 +21,7 @@ import { compileHeuristicContract, validateContractAST } from './compiler.ts';
 import {
   COMPILE_RATE_LIMIT_PER_MIN,
   createClauseSimServer,
+  MAX_CUSTOM_CONTRACTS,
   MAX_POST_BYTES,
   POST_RATE_LIMIT_PER_MIN,
   safeJsonParse,
@@ -278,6 +279,39 @@ Clause 8.1 Deposit Return: Landlord returns $2000 deposit upon move-out.`,
       assert.equal(gs.status, 200);
       const gsData = (await gs.json()) as { feasible: boolean };
       assert.equal(gsData.feasible, true);
+
+      // Liveness (/healthz) and Readiness (/readyz) probes
+      const hz = await fetch(`${base}/healthz`);
+      assert.equal(hz.status, 200);
+      const rz = await fetch(`${base}/readyz`);
+      assert.equal(rz.status, 200);
+      server.setShuttingDown?.(true);
+      const rzDown = await fetch(`${base}/readyz`);
+      assert.equal(rzDown.status, 503);
+      server.setShuttingDown?.(false);
+
+      // Rate-limit headers emitted on POST
+      assert.ok(Number(gs.headers.get('x-ratelimit-limit')) === POST_RATE_LIMIT_PER_MIN);
+      assert.ok(Number(gs.headers.get('x-ratelimit-remaining')) >= 0);
+      assert.ok(Number(gs.headers.get('x-ratelimit-reset')) > 0);
+
+      // Compile always generates isolated custom-* ID (never overwrites built-in contracts)
+      const compResp = await fetch(`${base}/api/compile`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Built-in Override Attempt',
+          rawText: 'Clause 1.1 Late Fee: Any payment more than 5 days late incurs a $200 fee.',
+        }),
+      });
+      assert.equal(compResp.status, 200);
+      const compData = (await compResp.json()) as { contract: { id: string } };
+      assert.ok(compData.contract.id.startsWith('custom-'));
+      const builtInCheck = await (await fetch(`${base}/api/contracts/residential-lease`)).json() as {
+        contract: { title: string };
+      };
+      assert.equal(builtInCheck.contract.title, 'Apex Urban Lofts Residential Lease');
+      assert.ok(MAX_CUSTOM_CONTRACTS === 25);
     } finally {
       server.close();
     }
