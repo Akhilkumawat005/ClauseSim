@@ -10,6 +10,7 @@ import {
   evaluateContract,
   findSafePath,
   getDefaultInputs,
+  sweep1D,
   sweep2D,
 } from './engine.ts';
 import { compileContractText, validateContractAST } from './compiler.ts';
@@ -262,19 +263,19 @@ function isPathInside(targetPath: string, rootDir: string): boolean {
   return resolved === rootDir || resolved.startsWith(rootDir + path.sep);
 }
 
-function serveStaticOrTS(res: http.ServerResponse, reqPath: string): void {
+function serveStaticOrTS(res: http.ServerResponse, reqPath: string, headOnly = false): void {
   let decoded = reqPath;
   try {
     decoded = decodeURIComponent(reqPath);
   } catch {
     res.writeHead(400, SECURITY_HEADERS);
-    res.end('Bad Request');
+    res.end();
     return;
   }
 
   if (decoded.includes('..') || decoded.includes('\0')) {
     res.writeHead(403, SECURITY_HEADERS);
-    res.end('Forbidden');
+    res.end();
     return;
   }
 
@@ -293,7 +294,7 @@ function serveStaticOrTS(res: http.ServerResponse, reqPath: string): void {
 
   if (!isPathInside(filePath, CLIENT_DIR) && !isPathInside(filePath, SHARED_DIR)) {
     res.writeHead(403, SECURITY_HEADERS);
-    res.end('Forbidden');
+    res.end();
     return;
   }
 
@@ -301,11 +302,11 @@ function serveStaticOrTS(res: http.ServerResponse, reqPath: string): void {
     const indexFallback = path.resolve(CLIENT_DIR, 'index.html');
     if (fs.existsSync(indexFallback) && !safePath.endsWith('.ts') && !safePath.endsWith('.js')) {
       res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(fs.readFileSync(indexFallback));
+      res.end(headOnly ? undefined : fs.readFileSync(indexFallback));
       return;
     }
     res.writeHead(404, SECURITY_HEADERS);
-    res.end('Not found');
+    res.end();
     return;
   }
 
@@ -320,7 +321,7 @@ function serveStaticOrTS(res: http.ServerResponse, reqPath: string): void {
       'Content-Type': contentType,
       'Cache-Control': 'no-cache',
     });
-    res.end(js);
+    res.end(headOnly ? undefined : js);
     return;
   }
 
@@ -329,7 +330,7 @@ function serveStaticOrTS(res: http.ServerResponse, reqPath: string): void {
     'Content-Type': contentType,
     'Cache-Control': 'no-cache',
   });
-  res.end(fs.readFileSync(filePath));
+  res.end(headOnly ? undefined : fs.readFileSync(filePath));
 }
 
 function resolveAstFromBody(body: { contractId?: string; contract?: unknown }): ContractAST | undefined {
@@ -411,7 +412,12 @@ export function createClauseSimServer(opts: ServerOptions = {}): http.Server & {
         }
       }
 
-      if (method === 'GET' && (pathname === '/api/health' || pathname === '/healthz')) {
+      if ((method === 'GET' || method === 'HEAD') && (pathname === '/api/health' || pathname === '/healthz')) {
+        if (method === 'HEAD') {
+          res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+          res.end();
+          return;
+        }
         sendJson(res, 200, {
           ok: true,
           engine: 'ClauseSim Deterministic AST Rule Engine v2.0',
@@ -422,9 +428,19 @@ export function createClauseSimServer(opts: ServerOptions = {}): http.Server & {
         return;
       }
 
-      if (method === 'GET' && pathname === '/readyz') {
+      if ((method === 'GET' || method === 'HEAD') && pathname === '/readyz') {
         if (isShuttingDown) {
+          if (method === 'HEAD') {
+            res.writeHead(503, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+            res.end();
+            return;
+          }
           sendJson(res, 503, { ready: false, reason: 'Shutting down' });
+          return;
+        }
+        if (method === 'HEAD') {
+          res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+          res.end();
           return;
         }
         sendJson(res, 200, { ready: true, contractsLoaded: contractStore.size });
@@ -510,6 +526,38 @@ export function createClauseSimServer(opts: ServerOptions = {}): http.Server & {
           ? body.activeRedlineIds.filter((x): x is string => typeof x === 'string')
           : [];
         sendJson(res, 200, analyzeContract(ast, jurisdiction, redlines));
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/sweep1d') {
+        const raw = await readBody(req);
+        const body = safeJsonParse(raw) as {
+          contractId?: string;
+          contract?: unknown;
+          inputs?: InputValues;
+          varX?: string;
+          points?: number;
+          jurisdiction?: string;
+          activeRedlineIds?: string[];
+        };
+        const ast = resolveAstFromBody(body);
+        if (!ast) {
+          sendJson(res, 404, { error: 'Contract AST not found for 1D sweep.' });
+          return;
+        }
+        const jurisdiction = parseJurisdiction(body.jurisdiction);
+        const redlines = Array.isArray(body.activeRedlineIds)
+          ? body.activeRedlineIds.filter((x): x is string => typeof x === 'string')
+          : [];
+        const result = sweep1D(
+          ast,
+          body.inputs ?? {},
+          typeof body.varX === 'string' ? body.varX : '',
+          typeof body.points === 'number' && Number.isFinite(body.points) ? body.points : 16,
+          jurisdiction,
+          redlines,
+        );
+        sendJson(res, 200, result);
         return;
       }
 
@@ -605,14 +653,14 @@ export function createClauseSimServer(opts: ServerOptions = {}): http.Server & {
         return;
       }
 
-      if (method === 'GET' && pathname === '/favicon.ico') {
+      if ((method === 'GET' || method === 'HEAD') && pathname === '/favicon.ico') {
         res.writeHead(204, SECURITY_HEADERS);
         res.end();
         return;
       }
 
-      if (method === 'GET') {
-        serveStaticOrTS(res, pathname);
+      if (method === 'GET' || method === 'HEAD') {
+        serveStaticOrTS(res, pathname, method === 'HEAD');
         return;
       }
 

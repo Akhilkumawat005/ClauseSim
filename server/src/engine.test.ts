@@ -17,6 +17,7 @@ import {
   MAX_RULES,
   MAX_SWEEP_STATES,
   MAX_VARIABLES,
+  sweep1D,
   sweep2D,
   verifyContractCitations,
 } from './engine.ts';
@@ -153,6 +154,18 @@ Clause 11.8 Relocation & Notice Forfeiture: Moving states or giving fewer than 4
     assert.ok(verifiedBroken.clauses[0].citationWarning?.includes('999'));
   });
 
+  it('evaluates 1D sensitivity sweep in one call and caps requested points safely', () => {
+    const lease = SAMPLE_CONTRACTS.find((c) => c.id === 'residential-lease')!;
+    const s1 = sweep1D(lease, getDefaultInputs(lease), 'noticeDaysGiven', 16, 'california', ['rl_lease_4_2']);
+    assert.equal(s1.points.length, 16);
+    assert.equal(s1.varX.id, 'noticeDaysGiven');
+    assert.ok(s1.maxExposure >= s1.minExposure);
+    assert.ok(s1.points[0].enforceable <= s1.points[0].exposure);
+
+    const capped = sweep1D(lease, getDefaultInputs(lease), 'noticeDaysGiven', 999999);
+    assert.equal(capped.points.length, 200);
+  });
+
   it('evaluates 2D penalty cliff heatmap sweep within MAX_SWEEP_STATES', () => {
     const lease = SAMPLE_CONTRACTS.find((c) => c.id === 'residential-lease')!;
     const res = sweep2D(lease, getDefaultInputs(lease), 'daysEarlyTermination', 'noticeDaysGiven', 12);
@@ -265,9 +278,9 @@ Clause 11.8 Relocation & Notice Forfeiture: Moving states or giving fewer than 4
       });
       assert.equal(travStatus, 403);
 
-      // 100 KB POST body cap enforced on /api/evaluate, /api/sweep2d, /api/goalseek, /api/compile
+      // 100 KB POST body cap enforced on /api/evaluate, /api/sweep1d, /api/sweep2d, /api/goalseek, /api/compile
       const oversized = JSON.stringify({ padding: 'x'.repeat(MAX_POST_BYTES + 1024) });
-      for (const ep of ['/api/evaluate', '/api/sweep2d', '/api/goalseek', '/api/compile']) {
+      for (const ep of ['/api/evaluate', '/api/sweep1d', '/api/sweep2d', '/api/goalseek', '/api/compile']) {
         const resp = await fetch(`${base}${ep}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -694,6 +707,7 @@ Clause 11.8 Relocation & Notice Forfeiture: Moving states or giving fewer than 4
       const sampleBodies: Record<string, object> = {
         '/api/evaluate': { contractId: 'residential-lease', inputs: {} },
         '/api/analyze': { contractId: 'residential-lease' },
+        '/api/sweep1d': { contractId: 'residential-lease', varX: 'noticeDaysGiven', points: 16 },
         '/api/sweep2d': { contractId: 'residential-lease', varX: 'daysEarlyTermination', varY: 'noticeDaysGiven', gridSize: 6 },
         '/api/goalseek': { contractId: 'residential-lease', maxExposure: 0 },
         '/api/compile': { title: 'Spec Parity Check', rawText: 'Clause 1.1 Notice: Cancel with 30 days written notice or pay $500 penalty.' },
@@ -711,6 +725,12 @@ Clause 11.8 Relocation & Notice Forfeiture: Moving states or giving fewer than 4
           assert.equal(resp.status, 200, `OpenAPI route ${upper} ${routeTemplate} expected 200, got ${resp.status}`);
         }
       }
+
+      // HEAD probe support for uptime/Render checkers
+      const headRoot = await fetch(`${base}/`, { method: 'HEAD' });
+      assert.equal(headRoot.status, 200);
+      const headHz = await fetch(`${base}/healthz`, { method: 'HEAD' });
+      assert.equal(headHz.status, 200);
 
       // Malformed Host header returns clean 400 instead of unhandled rejection
       const badHostStatus = await new Promise<number>((resolve, reject) => {

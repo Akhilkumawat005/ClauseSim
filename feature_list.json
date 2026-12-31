@@ -1,77 +1,77 @@
 {
   "project": "ClauseSim",
   "tier": "Tier 2 — Production MVP / Professional Tool",
-  "lastVerified": "2026-12-30",
+  "lastVerified": "2026-12-31",
   "liveUrl": "https://clausesim.onrender.com/",
   "features": [
     {
       "id": "REQ-01",
       "title": "Typed ContractAST & Deterministic Rule Engine",
       "implementation": ["shared/schema.ts", "server/src/engine.ts", "server/src/compiler.ts"],
-      "test": "npm test (20/20) + live QA on https://clausesim.onrender.com/",
+      "test": "npm test (21/21) + live QA on https://clausesim.onrender.com/",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-02",
       "title": "Bounded Model Checker (Contradictions, Deadlocks, Penalty Cliffs)",
       "implementation": ["server/src/engine.ts"],
-      "test": "npm test (20/20) + live QA (4 contracts, telemetry pill & Trap Radar)",
+      "test": "npm test (21/21) + live QA (4 contracts, telemetry pill & Trap Radar)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-03",
       "title": "Live Fair Counter-Proposal Redlines & Email Generator",
       "implementation": ["server/src/contracts.ts", "server/src/engine.ts", "client/src/app.ts"],
-      "test": "npm test (20/20) + live QA ($12,600 -> $9,800 toggle, Email modal, Audit JSON download); optimistic first-click & seq guard queued for push",
+      "test": "npm test (21/21) + live post-push QA (single-click toggle -> Revert Redline, $12,600 -> $9,800)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-04",
       "title": "Print-Ready Legal Risk Brief (@media print)",
       "implementation": ["client/index.html", "client/src/styles.css", "client/src/app.ts", "client/src/graph.ts"],
-      "test": "Button #btn-print-brief and #print-brief mount verified live; actual OS print preview PDF output not opened in headless browser",
+      "test": "#btn-print-brief and #print-brief verified live; OS print-preview PDF not opened in headless browser",
       "status": "IMPLEMENTED — NOT VERIFIED"
     },
     {
       "id": "REQ-05",
-      "title": "2D Penalty Cliff Heatmap & 1D Sensitivity Curve",
-      "implementation": ["server/src/engine.ts", "server/src/index.ts", "client/src/app.ts"],
-      "test": "npm test (20/20) + live QA (1D curve 16 pts, 2D 12x12 = 144 cells, tooltip & click-to-snap)",
+      "title": "Batched 1D Sensitivity Curve & 2D Penalty Cliff Heatmap",
+      "implementation": ["shared/schema.ts", "server/src/engine.ts", "server/src/index.ts", "client/src/app.ts", "scripts/bench.ts"],
+      "test": "npm test (21/21 incl. sweep1D + 413 cap) + npm run bench (p50 235.78 ms -> 15.83 ms, 16 -> 1 req/refresh); live deploy awaits push",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-06",
       "title": "Multi-Step Timeline & Cure-Window Deadlock Evaluation",
       "implementation": ["shared/schema.ts", "server/src/engine.ts", "server/src/contracts.ts", "client/src/app.ts"],
-      "test": "npm test (20/20) + live QA (Lease staggered labels, Freelance MSA $191.25 compounding & deadlock)",
+      "test": "npm test (21/21) + live QA (Lease staggered labels, Freelance MSA $191.25 compounding & deadlock)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-07",
       "title": "Clause Blast-Radius Highlighting & Accessible State Graph",
       "implementation": ["client/src/graph.ts", "client/src/app.ts", "client/src/styles.css"],
-      "test": "Live QA verified .blast-strip + Esc clear; BFS node-dimming bug & fitView() clipping fixed locally — awaiting git push & redeploy",
-      "status": "IMPLEMENTED — NOT VERIFIED"
+      "test": "Live post-push QA verified 0/6 nodes clipped @ 1440x900 & 1000x800, 3 highlighted / 3 dimmed on Clause 3.4, Esc resets to 0",
+      "status": "VERIFIED"
     },
     {
       "id": "REQ-08",
       "title": "Strict Character-Offset Citation Grounding Verifier",
       "implementation": ["server/src/compiler.ts", "server/src/engine.ts", "client/src/app.ts"],
-      "test": "npm test (20/20 incl. Clause 9.1 credit & 11.8 forfeiture classification fix) + live QA grounded spans",
+      "test": "npm test (21/21) + live post-push QA (Clause 9.1 credit, 11.8 forfeiture, 9.1 vs 11.8 conflict, +$350 late fee)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-09",
       "title": "Jurisdiction & Statutory Override Layer (CA, NY, EU, India 1872)",
       "implementation": ["shared/statutes.ts", "server/src/engine.ts", "server/src/index.ts", "client/src/app.ts"],
-      "test": "npm test (20/20) + live QA (CA $5,600, NY $9,800, EU $5,600, India $4,900)",
+      "test": "npm test (21/21) + live QA (CA $5,600, NY $9,800, EU $5,600, India $4,900)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-10",
       "title": "Goal-Seek Safe Path Finder (Min Normalized L1 Solver)",
       "implementation": ["server/src/engine.ts", "server/src/index.ts", "client/src/app.ts"],
-      "test": "npm test (20/20) + live QA (cap 0 -> -$2,800 Apply Safe Path; cap -999999 -> No safe path within bounds)",
+      "test": "npm test (21/21) + live QA (cap 0 -> -$2,800 Apply Safe Path; cap -999999 -> No safe path within bounds)",
       "status": "VERIFIED"
     },
     {
@@ -85,14 +85,14 @@
       "id": "REQ-12",
       "title": "Client-Side File Drop (.txt/.md/.pdf) & Local PII Redaction",
       "implementation": ["client/src/pdfExtractor.ts", "shared/redact.ts", "client/src/app.ts"],
-      "test": "npm test (20/20) + live QA (5 PII tokens redacted with zero 16-digit card leakage)",
+      "test": "npm test (21/21) + live QA (5 PII tokens redacted with zero 16-digit card leakage)",
       "status": "VERIFIED"
     },
     {
       "id": "REQ-13",
-      "title": "HTTP Hardening, CSP, Rate Limits, Log Sanitization, Probes & Graceful Shutdown",
+      "title": "HTTP Hardening, CSP, Rate Limits, Log Sanitization, HEAD/GET Probes & Shutdown",
       "implementation": ["server/src/index.ts", "server/src/compiler.ts", "contracts/openapi.json", "Dockerfile", "render.yaml", "SECURITY.md", ".github/workflows/ci.yml"],
-      "test": "npm test (20/20 incl. OpenAPI 3.1 parity & malformed Host 400) + live /healthz 200 & /readyz 200",
+      "test": "npm test (21/21 incl. OpenAPI 3.1 parity across 12 routes, HEAD /, HEAD /healthz, malformed Host 400) + live /healthz & /readyz 200",
       "status": "VERIFIED"
     },
     {
@@ -101,13 +101,13 @@
       "implementation": ["server/src/e2e.smoke.ts"],
       "test": "npm run test:e2e (skipped in restricted sandbox; live site QA passed manually via browser)",
       "status": "BLOCKED",
-      "notes": "Expanded to assert dimmed nodes under Blast Radius; run locally with Chrome/Edge."
+      "notes": "Run locally with Chrome/Edge."
     },
     {
       "id": "REQ-15",
       "title": "Live Cloud Deployment (Render Blueprint)",
       "implementation": ["Dockerfile", "render.yaml"],
-      "test": "Live https://clausesim.onrender.com/ verified (/healthz 200, /readyz 200, 0 console/HTTP errors); final polish patch awaits git push to trigger auto-redeploy",
+      "test": "Live https://clausesim.onrender.com/ verified through aad5e67 (/healthz 200, /readyz 200, 0 console errors); latest sweep1d/HEAD/1000px CSS patch awaits push",
       "status": "VERIFIED"
     }
   ]

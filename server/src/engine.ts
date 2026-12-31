@@ -11,6 +11,8 @@ import type {
   LedgerItem,
   SafePathChange,
   SafePathResult,
+  Sweep1DPoint,
+  Sweep1DResult,
   Sweep2DCell,
   Sweep2DResult,
   TemporalDeadlock,
@@ -970,6 +972,59 @@ export function analyzeContract(
     statesChecked: scenarios.length,
     maxExposureFound: maxExposureFound === -Infinity ? 0 : maxExposureFound,
     minExposureFound: minExposureFound === Infinity ? 0 : minExposureFound,
+  };
+}
+
+/**
+ * 1D Bounded Parameter Sweep for Sensitivity Curves.
+ * Replaces 16 sequential /api/evaluate calls with one bounded request.
+ */
+export function sweep1D(
+  rawContract: ContractAST,
+  rawInputs: InputValues,
+  varXId: string,
+  requestedPoints = 16,
+  jurisdiction: JurisdictionId = 'none',
+  activeRedlineIds: string[] = [],
+): Sweep1DResult {
+  assertContractLimits(rawContract);
+  const contract = resolveContractWithRedlines(rawContract, activeRedlineIds);
+  const baseInputs = normalizeInputs(contract, rawInputs);
+  const numericVars = contract.variables.filter((v) => v.type === 'number');
+  const varX = numericVars.find((v) => v.id === varXId) ?? numericVars[0];
+
+  if (!varX) {
+    throw new Error('Contract must define at least one numeric variable for a 1D parameter sweep.');
+  }
+
+  const maxPts = Math.min(200, MAX_SWEEP_STATES);
+  const safeRequested = Number.isFinite(requestedPoints) ? Math.floor(requestedPoints) : 16;
+  const count = Math.max(2, Math.min(safeRequested, maxPts));
+  const minVal = varX.min ?? 0;
+  const maxVal = varX.max ?? 100;
+
+  const points: Sweep1DPoint[] = [];
+  let minExposure = Infinity;
+  let maxExposure = -Infinity;
+
+  for (let i = 0; i < count; i++) {
+    const xVal = maxVal <= minVal ? minVal : Math.round(minVal + ((maxVal - minVal) * i) / (count - 1));
+    const res = evaluateContract(contract, { ...baseInputs, [varX.id]: xVal }, jurisdiction);
+    if (res.enforceableExposure < minExposure) minExposure = res.enforceableExposure;
+    if (res.enforceableExposure > maxExposure) maxExposure = res.enforceableExposure;
+    points.push({
+      x: xVal,
+      exposure: res.contractualExposure,
+      enforceable: res.enforceableExposure,
+      activeStateId: res.activeStateId,
+    });
+  }
+
+  return {
+    varX: { id: varX.id, label: varX.label, unit: varX.unit },
+    points,
+    minExposure: minExposure === Infinity ? 0 : minExposure,
+    maxExposure: maxExposure === -Infinity ? 0 : maxExposure,
   };
 }
 

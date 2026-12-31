@@ -7,6 +7,7 @@ import type {
   InputValues,
   JurisdictionId,
   SafePathResult,
+  Sweep1DResult,
   Sweep2DResult,
 } from '/shared/schema.ts';
 import { JURISDICTIONS } from '/shared/statutes.ts';
@@ -611,24 +612,20 @@ class ClauseSimApp {
         this.sweep2dResult = data;
         this.renderDockBody();
       } else {
-        const vDef = entry.contract.variables.find((v) => v.id === this.mathVarX);
-        if (!vDef || vDef.type !== 'number') return;
-        const min = vDef.min ?? 0;
-        const max = vDef.max ?? 100;
-        const count = 16;
-        const pts: Array<{ x: number; exposure: number; enforceable: number }> = [];
-        for (let i = 0; i < count; i++) {
-          const xVal = Math.round(min + ((max - min) * i) / (count - 1));
-          const ev = await this.postJson<EvaluationResult>('/api/evaluate', {
-            contractId: entry.contract.id,
-            inputs: { ...this.inputs, [vDef.id]: xVal },
-            jurisdiction: this.jurisdiction,
-            activeRedlineIds: redlines,
-          });
-          pts.push({ x: xVal, exposure: ev.contractualExposure, enforceable: ev.enforceableExposure });
-        }
+        const data = await this.postJson<Sweep1DResult>('/api/sweep1d', {
+          contractId: entry.contract.id,
+          inputs: this.inputs,
+          varX: this.mathVarX,
+          points: 16,
+          jurisdiction: this.jurisdiction,
+          activeRedlineIds: redlines,
+        });
         if (seq !== this.sweepRequestSeq) return;
-        this.sweep1dPoints = pts;
+        this.sweep1dPoints = data.points.map((p) => ({
+          x: p.x,
+          exposure: p.exposure,
+          enforceable: p.enforceable,
+        }));
         this.renderDockBody();
       }
     } catch (err) {
@@ -1135,7 +1132,7 @@ class ClauseSimApp {
       className: 'modal-input tabular',
       id: 'goalseek-target',
       value: String(this.goalMaxExposure),
-      styles: { width: '96px', padding: '4px 8px' },
+      styles: { width: '82px', minWidth: '64px', flex: '1 1 64px', padding: '4px 8px' },
       onChange: (e: Event) => {
         this.goalMaxExposure = Number((e.target as HTMLInputElement).value || 0);
       },
@@ -1164,8 +1161,8 @@ class ClauseSimApp {
         { className: 'control-card' },
         el(
           'div',
-          { styles: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' } },
-          el('span', { styles: { fontSize: '11.5px', color: 'var(--text-secondary)' }, textContent: 'Max Exposure ($)' }),
+          { styles: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' } },
+          el('span', { styles: { fontSize: '11.5px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }, textContent: 'Max Exposure ($)' }),
           targetInput,
           findBtn,
         ),

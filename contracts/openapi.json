@@ -127,6 +127,20 @@
         }
       }
     },
+    "/api/sweep1d": {
+      "post": {
+        "summary": "Compute bounded 1D sensitivity curve in a single request (replaces 16 serial /api/evaluate calls)",
+        "responses": {
+          "200": { "description": "Sweep1DResult points and exposure bounds" },
+          "400": { "description": "Invalid JSON or AST limit violation" },
+          "403": { "description": "Cross-origin POST rejected" },
+          "404": { "description": "Contract AST not found" },
+          "413": { "description": "Payload exceeds 100 KB limit" },
+          "415": { "description": "Content-Type must be application/json" },
+          "429": { "description": "Rate limit exceeded (120 req/min)" }
+        }
+      }
+    },
     "/api/sweep2d": {
       "post": {
         "summary": "Compute bounded 2D penalty cliff heatmap grid (<= 10,000 states)",

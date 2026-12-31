@@ -412,12 +412,13 @@ body {
 }
 
 .exposure-label {
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.2;
+  overflow-wrap: break-word;
 }
 
 .exposure-value {
@@ -1050,6 +1051,7 @@ input[type='range']::-webkit-slider-thumb:hover {
 
 .seg-toggle {
   display: inline-flex;
+  flex-shrink: 0;
   background: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: 7px;

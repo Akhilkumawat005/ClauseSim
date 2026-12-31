@@ -108,11 +108,13 @@ clausesim/
 │   └── redact.ts           # Single-source client/test PII scrubber (email, SSN, PAN, card, Aadhaar, phone)
 ├── server/src/
 │   ├── index.ts            # Hardened Node 24 HTTP server, CSP, rate limits, /healthz, /readyz, TS stripper
-│   ├── engine.ts           # Deterministic AST interpreter, FSM traverser, model checker, 2D sweep, Goal-Seek
+│   ├── engine.ts           # Deterministic AST interpreter, FSM traverser, model checker, 1D/2D sweep, Goal-Seek
 │   ├── compiler.ts         # Offline heuristic legal parser + optional Gemini 4 Hydrogen AST compiler
 │   ├── contracts.ts        # 4 built-in multi-clause contracts with redlines, timelines & grounded spans
-│   ├── engine.test.ts      # 20 unit, PII-redaction, OpenAPI parity & HTTP security tests (node:test)
+│   ├── engine.test.ts      # 21 unit, PII-redaction, OpenAPI parity & HTTP security tests (node:test)
 │   └── e2e.smoke.ts        # Zero-dependency headless Chrome/Edge CDP E2E smoke suite
+├── scripts/
+│   └── bench.ts            # Reproducible local engine & HTTP benchmark harness (npm run bench)
 ├── client/
 │   ├── index.html          # Shell + persistent muted legal disclaimer + print-brief mount
 │   ├── favicon.svg         # Vector brand icon
@@ -150,8 +152,8 @@ clausesim/
    - Per-clause **Apply Fair Counter-Proposal / Revert Redline** toggles with immediate UI feedback and staleness guards, plus a **Generate Redline Email** generator citing exact clause IDs, baseline vs. proposed wording, dollar exposure savings, and resolved anomalies.
 2. **Print-Ready Legal Risk Brief**
    - **Print / Save PDF Brief** (`@media print`) renders contract metadata, non-legal-advice disclaimer, an embedded inline SVG state-machine diagram, itemized `resolvedEquation` ledger, active redline diffs, and all anomaly witness counterexamples.
-3. **2D Penalty Cliff Heatmap & 1D Sensitivity Curve**
-   - Bounded `12×12` grid sweep (`POST /api/sweep2d`, capped inside `MAX_SWEEP_STATES = 10,000`) with a **1D Curve | 2D Heatmap** toggle, X/Y variable selectors, hover tooltips, cliff cell outlines, and click-to-jump-to-state.
+3. **1D Sensitivity Curve & 2D Penalty Cliff Heatmap**
+   - Batched `POST /api/sweep1d` (16 points in 1 request, capped at `200` points) and bounded `12×12` grid sweep (`POST /api/sweep2d`, capped inside `MAX_SWEEP_STATES = 10,000`) with a **1D Curve | 2D Heatmap** toggle, X/Y variable selectors, hover tooltips, cliff cell outlines, and click-to-jump-to-state.
 4. **Multi-Step Timeline & Cure-Window Simulation**
    - Evaluates ordered temporal sequences (`NoticeSent -> CureDeadline -> TerminationDate`), daily compounding accrual, and per-rule temporal cure-window deadlocks (e.g., 5-day cure expiring before 7-day certified-mail delivery lead time).
    - Horizontal timeline SVG with `60px` horizontal padding and alternating top/bottom staggered labels with hover `<title>` tooltips.
@@ -226,7 +228,7 @@ See [SECURITY.md](SECURITY.md) for the full threat model. Key built-in protectio
 
 ## API Endpoints
 
-Canonical OpenAPI 3.1.0 contract: [contracts/openapi.json](contracts/openapi.json) *(all 11 routes are parity-tested in `server/src/engine.test.ts`)*:
+Canonical OpenAPI 3.1.0 contract: [contracts/openapi.json](contracts/openapi.json) *(all 12 routes are parity-tested in `server/src/engine.test.ts`)*:
 
 | Method | Endpoint | Purpose | Key Status Codes |
 |---|---|---|---|
@@ -238,6 +240,7 @@ Canonical OpenAPI 3.1.0 contract: [contracts/openapi.json](contracts/openapi.jso
 | `GET` | `/api/contracts/:id` | Single contract AST, analysis & evaluation | `200`, `400`, `404` |
 | `POST` | `/api/evaluate` | Deterministic evaluation (`inputs`, `jurisdiction`, `activeRedlineIds`) | `200`, `400`, `403`, `404`, `413`, `415`, `429` |
 | `POST` | `/api/analyze` | Bounded model-checker anomaly scan (`<= 10,000` states) | `200`, `400`, `403`, `404`, `413`, `415`, `429` |
+| `POST` | `/api/sweep1d` | Batched 1D sensitivity curve (`varX`, `points`, max `200`) | `200`, `400`, `403`, `404`, `413`, `415`, `429` |
 | `POST` | `/api/sweep2d` | Bounded 2D grid sweep (`varX`, `varY`, `gridSize`) | `200`, `400`, `403`, `404`, `413`, `415`, `429` |
 | `POST` | `/api/goalseek` | Minimum-change Safe Path Finder (`maxExposure`) | `200`, `400`, `403`, `404`, `413`, `415`, `429` |
 | `POST` | `/api/compile` | Compile raw text (`heuristic` offline or optional `gemini`) | `200`, `400`, `403`, `413`, `415`, `429` |
@@ -251,13 +254,16 @@ Canonical OpenAPI 3.1.0 contract: [contracts/openapi.json](contracts/openapi.jso
 git clone https://github.com/Akhilkumawat005/clausesim.git
 cd clausesim
 
-# 2. Run unit, PII-redaction, OpenAPI parity & HTTP security tests (20 tests)
+# 2. Run unit, PII-redaction, OpenAPI parity & HTTP security tests (21 tests)
 npm test
 
-# 3. Run headless Chrome/Edge CDP E2E smoke test
+# 3. Run reproducible local engine & HTTP benchmarks
+npm run bench
+
+# 4. Run headless Chrome/Edge CDP E2E smoke test
 npm run test:e2e
 
-# 4. Start ClauseSim server & UI (binds to 127.0.0.1:3005)
+# 5. Start ClauseSim server & UI (binds to 127.0.0.1:3005)
 npm start
 
 # Optional: auto-reload during development
@@ -265,6 +271,25 @@ npm run dev
 ```
 
 Open **http://127.0.0.1:3005** in your browser. Set `GEMINI_API_KEY` in your environment (see [.env.example](.env.example)) only if you want to enable optional Cloud Gemini 4 Hydrogen compilation.
+
+### Reproducible Local Benchmarks (`npm run bench`)
+
+Measured via [scripts/bench.ts](scripts/bench.ts) on `Node v24.18.0 | win32 x64` (JIT-warmed, loopback HTTP for the 1D curve comparison):
+
+| Operation | p50 | p95 | Max / Quota |
+|---|---|---|---|
+| `evaluateContract` (Residential Lease) | `0.02 ms` | `0.04 ms` | `0.72 ms` |
+| `analyzeContract` (375 boundary states) | `4.60 ms` | `5.83 ms` | `9.82 ms` |
+| `sweep1D` (16 points) | `0.11 ms` | `0.24 ms` | `0.49 ms` |
+| `sweep2D` (`12×12` = 144 cells) | `1.00 ms` | `1.25 ms` | `1.40 ms` |
+| `findSafePath` (`cap = 0`) | `9.89 ms` | `10.86 ms` | `10.86 ms` |
+
+**1D Curve HTTP Before → After (10 loopback runs):**
+
+| Implementation | p50 Latency | p95 Latency | HTTP Requests / Refresh | Refreshes / Min (`120 req/min` cap) |
+|---|---|---|---|---|
+| **Before:** 16 serial `POST /api/evaluate` | `235.78 ms` | `250.72 ms` | `16` | `7.5` |
+| **After:** 1 batched `POST /api/sweep1d` | `15.83 ms` | `18.17 ms` | `1` | `120` |
 
 ### CI Pipeline ([.github/workflows/ci.yml](.github/workflows/ci.yml))
 - Runs on push/PR to `main` / `master` with `permissions: contents: read`.

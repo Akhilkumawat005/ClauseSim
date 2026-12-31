@@ -306,6 +306,20 @@ export interface AnalyzeResponse {
   minExposureFound: number;
 }
 
+export interface Sweep1DPoint {
+  x: number;
+  exposure: number;
+  enforceable: number;
+  activeStateId: string;
+}
+
+export interface Sweep1DResult {
+  varX: { id: string; label: string; unit?: string };
+  points: Sweep1DPoint[];
+  minExposure: number;
+  maxExposure: number;
+}
+
 export interface Sweep2DCell {
   x: number;
   y: number;
