@@ -546,116 +546,15 @@ export function compileHeuristicContract(rawText: string, title = 'Custom Compil
 }
 
 /**
- * Compiles raw legal text using Gemini 4 Hydrogen (Interactions REST API v1)
- * into the strict typed ContractAST schema with strict citation grounding,
- * falling back cleanly to the deterministic legal parser if unavailable.
+ * Compiles raw legal text into the strict typed ContractAST schema
+ * using the deterministic local legal AST compiler.
  */
 export async function compileContractText(
   rawText: string,
-  options: { title?: string; apiKey?: string; mode?: 'auto' | 'gemini' | 'heuristic' } = {},
-): Promise<{ ast: ContractAST; engineUsed: string; warning?: string }> {
-  const mode = options.mode ?? 'auto';
-  const apiKey = options.apiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
-
-  if (mode === 'heuristic' || (!apiKey && mode === 'auto')) {
-    return {
-      ast: compileHeuristicContract(rawText, options.title || 'Custom Legal Agreement'),
-      engineUsed: 'heuristic-compiler',
-      warning:
-        mode === 'gemini'
-          ? 'No GEMINI_API_KEY provided; used deterministic legal AST compiler.'
-          : undefined,
-    };
-  }
-
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is required when compiler mode is set to "gemini".');
-  }
-
-  const clippedText = rawText.slice(0, 12000);
-  const prompt = `You are a legal-formal-methods compiler. Convert the following contract or policy text into a strict JSON ContractAST object matching this exact TypeScript structure:
-- id: string (slug)
-- title: string
-- subtitle: string
-- category: "lease" | "freelance" | "saas" | "insurance" | "custom"
-- jurisdiction: string
-- compiledBy: "gemini-4-hydrogen"
-- variables: array of { id, label, description, group ("Timeline"|"Financials"|"Events"|"Jurisdiction"), type ("number"|"boolean"|"enum"), defaultValue, min?, max?, step?, unit?, options? }
-- states: array of { id, label, subtitle, type ("start"|"active"|"warning"|"penalty"|"trap"|"deadlock"|"terminal"), clauseRef?, position: {x, y} }
-- transitions: array of { id, from, to, label, clauseRef, conditionAST, priority }
-- clauses: array of { id, ref, title, rawText, sourceQuote, sourceSpan: [startIndex, endIndex], category, severity ("neutral"|"caution"|"critical"), conditionAST, conditionDisplay, effects: [{ id, label, direction ("penalty"|"fee"|"forfeiture"|"credit"|"payout"), formulaAST, formulaDisplay }], obligations: string[], rights: string[], conflictsWithRefs?: string[], overriddenByRefs?: string[], tags?: string[] }
-
-CRITICAL GROUNDING RULES:
-1. Every clause MUST set "sourceQuote" to an EXACT verbatim substring of CONTRACT TEXT and "sourceSpan" to [startIndex, endIndex] such that CONTRACT_TEXT.slice(startIndex, endIndex) === sourceQuote.
-2. Every numeric literal in conditionAST and formulaAST MUST appear verbatim inside that clause's sourceQuote (e.g., for 22%, express as 22 / 100 rather than 0.22).
-3. Every conditionAST and formulaAST MUST be a valid ExprNode JSON object (max depth <= 32) using ONLY:
-   - { "kind": "literal", "value": number | boolean | string }
-   - { "kind": "var", "name": "<variable.id>" }
-   - { "kind": "unary", "op": "not"|"neg"|"abs"|"ceil"|"floor", "arg": ExprNode }
-   - { "kind": "binary", "op": "+"|"-"|"*"|"/"|"min"|"max"|"=="|"!="|"<"|"<="|">"|">="|"and"|"or", "left": ExprNode, "right": ExprNode }
-   - { "kind": "if", "cond": ExprNode, "then": ExprNode, "else": ExprNode }
-
-Return ONLY valid raw JSON (no markdown fences).
-
-CONTRACT TEXT:
-${clippedText}`;
-
-  try {
-    const resp = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
-      method: 'POST',
-      signal: AbortSignal.timeout(15_000),
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      body: JSON.stringify({
-        model: 'gemini-4-hydrogen',
-        input: prompt,
-        store: false,
-      }),
-    });
-
-    if (!resp.ok) {
-      throw new Error(`Gemini API HTTP ${resp.status}`);
-    }
-
-    const data = (await resp.json()) as {
-      steps?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
-    };
-    const text =
-      data.steps
-        ?.filter((s) => s.type === 'model_output')
-        .flatMap((s) => s.content ?? [])
-        .filter((c) => c.type === 'text' && typeof c.text === 'string')
-        .map((c) => c.text)
-        .join('') ?? '';
-
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      throw new Error('Gemini output did not contain valid JSON.');
-    }
-    const parsed = parseUntrustedJson(jsonMatch[0]);
-    const validated = validateContractAST(parsed);
-    const withSource: ContractAST = {
-      ...validated,
-      sourceText: validated.sourceText ?? clippedText,
-    };
-    return {
-      ast: verifyContractCitations(withSource),
-      engineUsed: 'gemini-4-hydrogen',
-    };
-  } catch (err) {
-    const fallback = compileHeuristicContract(rawText, options.title || 'Custom Legal Agreement');
-    const safeReason =
-      err instanceof Error && err.name === 'TimeoutError'
-        ? 'upstream request timed out'
-        : err instanceof Error && /^Gemini API HTTP \d{3}$/.test(err.message)
-          ? err.message
-          : 'upstream response failed validation';
-    return {
-      ast: fallback,
-      engineUsed: 'heuristic-compiler',
-      warning: `Gemini compilation fell back to deterministic parser (${safeReason}).`,
-    };
-  }
+  options: { title?: string } = {},
+): Promise<{ ast: ContractAST; engineUsed: string }> {
+  return {
+    ast: compileHeuristicContract(rawText, options.title || 'Custom Legal Agreement'),
+    engineUsed: 'heuristic-compiler',
+  };
 }

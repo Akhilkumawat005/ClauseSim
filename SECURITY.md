@@ -16,13 +16,11 @@ ClauseSim processes untrusted legal/policy text and user-submitted AST expressio
    - Socket timeouts (`headersTimeout = 10s`, `requestTimeout = 15s`, `keepAliveTimeout = 5s`) protect against slowloris connections, and `400`/`500` responses never leak stack traces or filesystem paths.
 4. **Decompression Bomb & File Limits:**
    - Client-side PDF extraction (`client/src/pdfExtractor.ts`) caps extracted text at `100 KB` and aborts `DecompressionStream('deflate')` streams above `1 MB` (`1,048,576` bytes).
-   - Outbound optional Gemini API calls (`server/src/compiler.ts`) enforce `AbortSignal.timeout(15_000)`.
 
 ## Privacy Rules
 
-- **Offline by Default:** Deterministic compilation, AST evaluation, 2D sweeps, and Goal-Seek run 100% locally with zero network calls.
-- **Explicit Cloud LLM Opt-In & Client PII Scrubbing:** Text is only sent to the Gemini API when you explicitly select Gemini 4 Hydrogen mode; use the built-in **Redact PII** control in the Compile modal before submitting sensitive documents.
-- **No Secret Leakage:** `GET /api/health` exposes only a boolean `cloudLlmEnabled` flag; `GEMINI_API_KEY` is never exposed to clients or written to server logs.
+- **Offline Local Execution:** Deterministic compilation, AST evaluation, 2D sweeps, and Goal-Seek run 100% locally with zero outbound network calls.
+- **Client PII Scrubbing:** Use the built-in **Redact PII** control in the Compile modal before compiling sensitive documents.
 - **Zero Custom Text Persistence:** Custom pasted contracts are never saved to `localStorage` or serialized into URL hash permalinks.
 
 ## Non-Legal-Advice Notice

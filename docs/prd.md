@@ -34,9 +34,9 @@ People sign residential leases, freelance agreements, SaaS terms, and insurance 
 | `REQ-15` | The system SHALL ship reproducible Docker and Render Blueprint deployment configs using `/healthz` and `/readyz`. | `Dockerfile`, `render.yaml` | `feature_list.json` |
 
 ## Privacy & Regulatory Note
-ClauseSim runs offline by default with zero persistent storage of custom contracts. Optional Cloud LLM mode sends text to the Google Gemini API only when explicitly chosen by the user. Users in India (DPDP Act, 2023), the EU (GDPR), California (CCPA/CPRA), or other jurisdictions should redact personal data locally first. Technical safeguards do **not** constitute legal compliance or legal advice; qualified legal review is required before relying on contract interpretations.
+ClauseSim runs offline and locally with zero persistent storage of custom contracts. Users in India (DPDP Act, 2023), the EU (GDPR), California (CCPA/CPRA), or other jurisdictions should redact personal data locally first. Technical safeguards do **not** constitute legal compliance or legal advice; qualified legal review is required before relying on contract interpretations.
 
 ## Known Limitations & Honest Commercial Evaluation
-- **Technical limits:** The offline heuristic parser handles common numbered penalty/notice/deposit/IP clauses; complex multi-party legal prose requires manual review or structured LLM compilation. Scanned or encrypted PDFs are rejected with an inline prompt to paste text.
+- **Technical limits:** The offline heuristic parser handles common numbered penalty/notice/deposit/IP clauses; complex multi-party legal prose requires manual review. Scanned or encrypted PDFs are rejected with an inline prompt to paste text.
 - **Data-store & auth:** Stateless, single-node in-memory `MAX_CUSTOM_CONTRACTS = 25` FIFO cache (`NOT APPLICABLE` for Postgres/multi-tenant auth at v1 scope).
 - **Commercial positioning:** Differentiates from generic PDF summarizers via deterministic math, statutory overrides, and minimum-change Goal-Seek. No customer traction, pricing validation, or revenue claims are made prior to real user testing.

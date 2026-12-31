@@ -35,7 +35,7 @@
     },
     "/api/health": {
       "get": {
-        "summary": "Engine health and non-secret feature flags (cloudLlmEnabled boolean only)",
+        "summary": "Engine health and runtime limits",
         "responses": {
           "200": { "description": "Healthy engine status" }
         }
@@ -171,7 +171,7 @@
     },
     "/api/compile": {
       "post": {
-        "summary": "Compile raw legal text via offline heuristic parser or optional Gemini 4 Hydrogen",
+        "summary": "Compile raw legal text using the deterministic local heuristic AST parser",
         "responses": {
           "200": { "description": "Compiled custom-* ContractAST with grounded citation flags" },
           "400": { "description": "Short text, invalid JSON, or AST limit violation" },

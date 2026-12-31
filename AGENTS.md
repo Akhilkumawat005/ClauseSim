@@ -10,7 +10,7 @@
 2. **Deterministic Rule Engine (`server/src/engine.ts`):** All contract conditions/formulas execute via the typed `ExprNode` AST interpreter. Never use `eval()`, `Function()`, or raw JS expression execution. Preserve `MAX_AST_DEPTH = 32`, `MAX_RULES = 200`, `MAX_VARIABLES = 50`, and `MAX_SWEEP_STATES = 10_000`.
 3. **Strict CSP & Safe DOM (`client/src/dom.ts`):** Never use `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or inline HTML `style="..."` attributes. Construct elements via `el()` / `svgEl()` (`createElement`/`createElementNS` + `textContent`).
 4. **HTTP Boundaries (`server/src/index.ts`):** Preserve `HOST=127.0.0.1` default, `100 KB` `POST` cap (`413`), `Content-Type: application/json` (`415`), same-origin `Origin` checks (`403`), prototype-pollution key stripping, per-IP rate limiting (`429`), and safe logging (method, route, status, duration only).
-5. **Privacy:** Never persist custom contract text in `localStorage` or URL hashes, and never expose `GEMINI_API_KEY` to clients (`GET /api/health` exposes only `cloudLlmEnabled: boolean`).
+5. **Privacy:** Never persist custom contract text in `localStorage` or URL hashes.
 
 ## Authoritative Files
 - Schema, Statutes & PII Scrubber: [shared/schema.ts](shared/schema.ts), [shared/statutes.ts](shared/statutes.ts), [shared/redact.ts](shared/redact.ts)

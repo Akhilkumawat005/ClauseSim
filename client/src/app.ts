@@ -2579,35 +2579,11 @@ class ClauseSimApp {
       placeholder: 'Paste legal clauses here...',
       textContent: SAMPLE_UNFAIR_CONTRACT,
     }) as HTMLTextAreaElement;
-    const modeSelect = el(
-      'select',
-      { className: 'modal-input', id: 'compile-mode' },
-      el('option', { value: 'heuristic', textContent: 'Deterministic Legal AST Parser (Zero-Key / Offline)' }),
-      el('option', { value: 'gemini', textContent: 'Gemini 4 Hydrogen (Structured AST Extraction)' }),
-    ) as HTMLSelectElement;
-    const keyInput = el('input', {
-      className: 'modal-input',
-      id: 'compile-key',
-      type: 'password',
-      placeholder: 'Enter Gemini API key (optional)',
-    }) as HTMLInputElement;
-
     const privacyBadge = el('span', {
       className: 'pill pill-emerald',
       id: 'compile-privacy-badge',
       textContent: 'Offline Local Mode: Data stays on this device',
     });
-
-    const updatePrivacyBadge = () => {
-      if (modeSelect.value === 'gemini') {
-        privacyBadge.className = 'pill pill-amber';
-        privacyBadge.textContent = 'Cloud LLM Mode: Text is sent to Gemini API — redact PII first';
-      } else {
-        privacyBadge.className = 'pill pill-emerald';
-        privacyBadge.textContent = 'Offline Local Mode: Data stays on this device';
-      }
-    };
-    modeSelect.addEventListener('change', updatePrivacyBadge);
 
     const autoRedactCheckbox = el('input', {
       type: 'checkbox',
@@ -2735,22 +2711,6 @@ class ClauseSimApp {
             ),
           ),
           el('div', { id: 'compile-pii-notice', styles: { fontSize: '11px', color: 'var(--amber)' } }),
-          el(
-            'div',
-            { styles: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' } },
-            el(
-              'div',
-              {},
-              el('div', { styles: { fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px' }, textContent: 'Compiler Backend' }),
-              modeSelect,
-            ),
-            el(
-              'div',
-              {},
-              el('div', { styles: { fontSize: '11px', color: 'var(--text-secondary)', marginBottom: '4px' }, textContent: 'Gemini API Key (Optional)' }),
-              keyInput,
-            ),
-          ),
           this.compileError
             ? el('div', {
                 className: 'pill pill-crimson',
@@ -2780,7 +2740,7 @@ class ClauseSimApp {
               className: 'btn btn-primary',
               disabled: this.compiling,
               textContent: this.compiling ? 'Compiling AST...' : 'Compile & Simulate →',
-              onClick: () => void this.handleCompileSubmit(titleInput.value, textArea.value, modeSelect.value, keyInput.value),
+              onClick: () => void this.handleCompileSubmit(titleInput.value, textArea.value),
             }),
           ),
         ),
@@ -2788,12 +2748,7 @@ class ClauseSimApp {
     );
   }
 
-  private async handleCompileSubmit(
-    title: string,
-    rawText: string,
-    mode: string,
-    apiKey: string,
-  ): Promise<void> {
+  private async handleCompileSubmit(title: string, rawText: string): Promise<void> {
     this.compiling = true;
     this.compileError = '';
     this.compileWarning = '';
@@ -2808,8 +2763,6 @@ class ClauseSimApp {
         body: JSON.stringify({
           title: title || 'Custom Compiled Agreement',
           rawText: textToSend,
-          mode: mode || 'heuristic',
-          apiKey: apiKey || undefined,
           jurisdiction: this.jurisdiction,
         }),
       });

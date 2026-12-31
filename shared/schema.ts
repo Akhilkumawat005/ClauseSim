@@ -169,7 +169,7 @@ export interface ContractAST {
   subtitle: string;
   category: 'lease' | 'freelance' | 'saas' | 'insurance' | 'custom';
   jurisdiction: string;
-  compiledBy: 'built-in-ast' | 'heuristic-compiler' | 'gemini-4-hydrogen';
+  compiledBy: 'built-in-ast' | 'heuristic-compiler';
   sourceText?: string;
   variables: ContractVariable[];
   states: StateNode[];

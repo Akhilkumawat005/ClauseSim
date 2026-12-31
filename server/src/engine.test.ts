@@ -384,7 +384,7 @@ Clause 11.8 Relocation & Notice Forfeiture: Moving states or giving fewer than 4
     assert.throws(() => evaluateContract(tooManyVars, {}), /MAX_VARIABLES/);
   });
 
-  it('strips prototype-pollution keys, blocks cross-origin POSTs, sanitizes errors, and exposes cloudLlmEnabled only', async () => {
+  it('strips prototype-pollution keys, blocks cross-origin POSTs, enforces CSP, and sanitizes errors', async () => {
     const cleaned = safeJsonParse(
       '{"__proto__":{"polluted":true},"constructor":{"bad":1},"prototype":{"bad":2},"safe":42}',
     ) as Record<string, unknown>;
@@ -405,7 +405,7 @@ Clause 11.8 Relocation & Notice Forfeiture: Moving states or giving fewer than 4
     const base = `http://127.0.0.1:${port}`;
 
     try {
-      // Strict security headers + cloudLlmEnabled without leaking secret
+      // Strict security headers on /api/health
       const healthResp = await fetch(`${base}/api/health`);
       assert.equal(healthResp.status, 200);
       const csp = healthResp.headers.get('content-security-policy') ?? '';
@@ -416,8 +416,7 @@ Clause 11.8 Relocation & Notice Forfeiture: Moving states or giving fewer than 4
       assert.equal(healthResp.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
 
       const healthJson = (await healthResp.json()) as Record<string, unknown>;
-      assert.equal(typeof healthJson.cloudLlmEnabled, 'boolean');
-      assert.equal('GEMINI_API_KEY' in healthJson, false);
+      assert.equal(healthJson.ok, true);
 
       // Cross-origin POST rejected with 403
       const corsResp = await fetch(`${base}/api/evaluate`, {
@@ -563,7 +562,7 @@ Clause 11.8 Relocation & Notice Forfeiture: Moving states or giving fewer than 4
     assert.equal((redacted.match(/\[REDACTED_CARD\]/g) ?? []).length, 2);
   });
 
-  it('hardens untrusted LLM AST JSON parsing, validation caps, log sanitization, and per-rule timeline deadlock status', async () => {
+  it('hardens untrusted AST JSON parsing, validation caps, log sanitization, and per-rule timeline deadlock status', async () => {
     const cleaned = parseUntrustedJson(
       '{"__proto__":{"x":1},"constructor":{"y":2},"prototype":{"z":3},"ok":true}',
     ) as Record<string, unknown>;

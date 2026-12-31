@@ -11,7 +11,7 @@
 
 ## Why ClauseSim?
 
-- **Deterministic Math & Logic (No Hallucinations):** Optional LLM extraction compiles text into a strict typed JSON/AST (`ExprNode`), while **all rule evaluation, financial formulas, and model checking run 100% deterministically** on the backend.
+- **Deterministic Math & Logic (No Hallucinations):** All contract parsing, rule evaluation, financial formulas, and model checking run **100% deterministically** via typed AST execution (`ExprNode`).
 - **Zero External npm Dependencies:** Runs natively on **Node.js v24+** (`node:http`, `node:crypto`, `node:test`, `node:module` `stripTypeScriptTypes`) and native browser Web APIs — zero `node_modules`, zero external font/CSS CDNs, and offline-ready out of the box.
 - **Security & Privacy First:** Strict Content Security Policy (`default-src 'self'`, `style-src 'self'`), zero `innerHTML` / `eval()`, local-first execution, CRLF-sanitized logs, and single-source client-side PII redaction (`shared/redact.ts`).
 
@@ -25,7 +25,6 @@
 | **Package Manager / Deps** | **None required** (zero external npm dependencies; no `npm install` step needed) |
 | **Browser (UI & E2E)** | Modern Chromium/Chrome/Edge, Firefox, or Safari with ES modules & `DecompressionStream` (Chrome/Edge optional for `npm run test:e2e`) |
 | **Container (Optional)** | Docker with `node:24-alpine` ([Dockerfile](Dockerfile)) |
-| **Cloud LLM (Optional)** | `GEMINI_API_KEY` for optional Gemini 4 Hydrogen extraction (leave unset for 100% offline deterministic mode) |
 
 ### Environment Variables
 
@@ -36,7 +35,6 @@ See [.env.example](.env.example). Never commit real secrets.
 | `HOST` | `127.0.0.1` | Bind address (defaults to loopback for safety; set `0.0.0.0` in Docker/Render) |
 | `PORT` | `3005` | HTTP listening port (Render injects `$PORT` automatically) |
 | `TRUST_PROXY` | `0` | Set to `1` behind a trusted reverse proxy (e.g., Render) to honor first `X-Forwarded-For` IP for rate limiting |
-| `GEMINI_API_KEY` | *(empty)* | Optional server-side key for Cloud Gemini 4 Hydrogen compilation; never exposed to clients |
 
 ---
 
@@ -64,7 +62,7 @@ flowchart LR
 
   subgraph S3["3. Compiler & Typed AST"]
     direction TB
-    COMP["compiler.ts (Heuristic / Gemini 4)"]
+    COMP["compiler.ts (Deterministic Parser)"]
     AST["schema.ts (ContractAST <= 32)"]
     COMP --> AST
   end
@@ -86,7 +84,7 @@ flowchart LR
 
 1. **Contract-to-AST Compiler (`server/src/compiler.ts`):**
    - Converts raw contract text (or `.txt`/`.md`/`.pdf` uploads extracted by `client/src/pdfExtractor.ts` and scrubbed by `shared/redact.ts`) into a strict `ContractAST` containing typed variables, FSM `StateNode`s/`StateTransition`s, and `ClauseRule`s.
-   - Runs **offline by default** via `compileHeuristicContract` (prioritizing non-penal `refund`/`credit`/`payout` before `termination`, and `forfeit`/`void`/`waive` before `notice`), or optionally via **Gemini 4 Hydrogen** (`GEMINI_API_KEY`, `15s` timeout, `parseUntrustedJson()` stripping `__proto__`/`constructor`/`prototype`, sanitized fallback warnings).
+   - Runs **100% offline and deterministically** via `compileHeuristicContract` (prioritizing non-penal `refund`/`credit`/`payout` before `termination`, and `forfeit`/`void`/`waive` before `notice`).
    - Validates through `validateContractAST` (depth `<= 32`, rules `<= 200`, vars `<= 50`, states `<= 100`, transitions `<= 300`, finite bounds/positions, valid enums) and `verifyContractCitations` (`sourceSpan` + numeric literal grounding).
 2. **Deterministic Rule Engine & Solvers (`server/src/engine.ts`):**
    - `evaluateContract`: Executes `ExprNode` trees without `eval()`, resolves Fair Counter-Proposal redlines, computes itemized `resolvedEquation` ledgers, traverses the FSM, and runs `evaluateTimeline` with per-rule deadlock detection.
@@ -109,7 +107,7 @@ clausesim/
 ├── server/src/
 │   ├── index.ts            # Hardened Node 24 HTTP server, CSP, rate limits, /healthz, /readyz, TS stripper
 │   ├── engine.ts           # Deterministic AST interpreter, FSM traverser, model checker, 1D/2D sweep, Goal-Seek
-│   ├── compiler.ts         # Offline heuristic legal parser + optional Gemini 4 Hydrogen AST compiler
+│   ├── compiler.ts         # Deterministic offline heuristic legal AST compiler
 │   ├── contracts.ts        # 4 built-in multi-clause contracts with redlines, timelines & grounded spans
 │   ├── engine.test.ts      # 21 unit, PII-redaction, OpenAPI parity & HTTP security tests (node:test)
 │   └── e2e.smoke.ts        # Zero-dependency headless Chrome/Edge CDP E2E smoke suite
@@ -133,7 +131,7 @@ clausesim/
 ├── .github/workflows/ci.yml# Node 24 CI: unit tests, E2E smoke, TS stripping, safe-DOM audit, Gitleaks scan
 ├── Dockerfile              # node:24-alpine container (non-root USER node, /healthz healthcheck)
 ├── render.yaml             # Render Blueprint deployment config (/readyz readiness probe)
-├── .env.example            # Optional HOST, PORT, TRUST_PROXY, GEMINI_API_KEY template
+├── .env.example            # Optional HOST, PORT, TRUST_PROXY template
 ├── AGENTS.md               # Concise operating contract & verified commands for coding agents
 ├── DESIGN.md               # CSS token inventory, typography, layout & print brief contract
 ├── VOICE.md                # Terminology, microcopy, disclaimer & error-message guide
@@ -170,7 +168,7 @@ clausesim/
    - **Compare** modal evaluates any two contracts simultaneously against shared What-If sliders, showing Contractual Exposure, Enforceable Exposure, Active Traps, and Worst-Case Delta.
 10. **Client-Side File Drop (`.txt`, `.md`, `.pdf`) & PII Redaction**
     - Drag-and-drop file picker inside **+ Compile Contract** (`100 KB` extracted-text cap; zero-dependency browser PDF parser with `1 MB` `DecompressionStream('deflate')` cap, encrypted/scanned fallback notice, and inline warnings that preserve loaded text).
-    - Local **Redact PII** scrubber (`shared/redact.ts`) masking emails, SSN, PAN, 13–19 digit payment cards (matched before 12-digit Aadhaar so trailing card digits never leak), Aadhaar, and phone numbers, plus **Auto-redact PII before compile** toggle and live Offline vs. Cloud LLM privacy badge.
+    - Local **Redact PII** scrubber (`shared/redact.ts`) masking emails, SSN, PAN, 13–19 digit payment cards (matched before 12-digit Aadhaar so trailing card digits never leak), Aadhaar, and phone numbers, plus **Auto-redact PII before compile** toggle and offline privacy badge.
 11. **Linear/Vercel-Style Workbench UI & Shortcuts**
     - Single-row command header with unified telemetry summary (`Contradictions · Traps · Deadlocks · States`), **Copy Link** (built-in contracts only), **Compare**, **Actions / Export ▾** (Redline Email, Print Brief, Export Audit JSON), and **+ Compile Contract**.
     - Left-pane **Quick Scenario** preset chips, proportional penalty/forfeiture/credit bar, and compact `?`-tooltip sliders.
@@ -220,8 +218,8 @@ Authoritative machine-readable status lives in [feature_list.json](feature_list.
 
 See [SECURITY.md](SECURITY.md) for the full threat model. Key built-in protections:
 - **AST & Solver Caps:** `MAX_AST_DEPTH = 32`, `MAX_RULES = 200`, `MAX_VARIABLES = 50`, `MAX_STATES = 100`, `MAX_TRANSITIONS = 300`, `MAX_SWEEP_STATES = 10_000`, `Number.isFinite()` checks, enum validation, and division-by-zero guards.
-- **HTTP Hardening:** `127.0.0.1` default host, socket timeouts (`headersTimeout = 10s`, `requestTimeout = 15s`, `keepAliveTimeout = 5s`), `100 KB` `POST` body cap (`413`), `Content-Type: application/json` check (`415`), same-origin `Origin` check (`403`), malformed URL/`Host`/URI guards (`400`), prototype-pollution key stripping (`__proto__`, `constructor`, `prototype`) on both incoming `POST` bodies and Gemini JSON output, per-IP rate limiting (`20 req/min` on `/api/compile`, `120 req/min` on other `POST` routes → `429` with `X-RateLimit-*` & `Retry-After`), CRLF-sanitized request logs, sanitized `400`/`500` errors, and `15s` timeout on optional outbound Gemini calls.
-- **Bounded Memory & Zero Custom Persistence:** Custom compiled contracts are isolated under `custom-<uuid>` IDs (cannot overwrite built-in contracts) with `MAX_CUSTOM_CONTRACTS = 25` FIFO eviction. Custom pasted text is never persisted to `localStorage` or URL hash permalinks. `GET /api/health` exposes only `cloudLlmEnabled: boolean` (never `GEMINI_API_KEY`).
+- **HTTP Hardening:** `127.0.0.1` default host, socket timeouts (`headersTimeout = 10s`, `requestTimeout = 15s`, `keepAliveTimeout = 5s`), `100 KB` `POST` body cap (`413`), `Content-Type: application/json` check (`415`), same-origin `Origin` check (`403`), malformed URL/`Host`/URI guards (`400`), prototype-pollution key stripping (`__proto__`, `constructor`, `prototype`) on incoming `POST` bodies, per-IP rate limiting (`20 req/min` on `/api/compile`, `120 req/min` on other `POST` routes → `429` with `X-RateLimit-*` & `Retry-After`), CRLF-sanitized request logs, and sanitized `400`/`500` errors.
+- **Bounded Memory & Zero Custom Persistence:** Custom compiled contracts are isolated under `custom-<uuid>` IDs (cannot overwrite built-in contracts) with `MAX_CUSTOM_CONTRACTS = 25` FIFO eviction. Custom pasted text is never persisted to `localStorage` or URL hash permalinks.
 - **CSP & Safe-DOM Gate:** Server sends `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`. CI rejects `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval(`, `new Function(`, and inline HTML `style="..."` across `shared/` and `client/src/`.
 
 ---
@@ -234,7 +232,7 @@ Canonical OpenAPI 3.1.0 contract: [contracts/openapi.json](contracts/openapi.jso
 |---|---|---|---|
 | `GET` | `/healthz` | Process liveness probe (`Dockerfile` healthcheck) | `200` |
 | `GET` | `/readyz` | Readiness probe (Render `healthCheckPath`) | `200`, `503` (draining) |
-| `GET` | `/api/health` | Engine health, loaded count, `cloudLlmEnabled` boolean | `200` |
+| `GET` | `/api/health` | Engine health, loaded contract count, and payload cap | `200` |
 | `GET` | `/api/statutes` | Supported jurisdictions and statutory rules | `200` |
 | `GET` | `/api/contracts` | All contracts with baseline analysis & default evaluation | `200` |
 | `GET` | `/api/contracts/:id` | Single contract AST, analysis & evaluation | `200`, `400`, `404` |
@@ -243,7 +241,7 @@ Canonical OpenAPI 3.1.0 contract: [contracts/openapi.json](contracts/openapi.jso
 | `POST` | `/api/sweep1d` | Batched 1D sensitivity curve (`varX`, `points`, max `200`) | `200`, `400`, `403`, `404`, `413`, `415`, `429` |
 | `POST` | `/api/sweep2d` | Bounded 2D grid sweep (`varX`, `varY`, `gridSize`) | `200`, `400`, `403`, `404`, `413`, `415`, `429` |
 | `POST` | `/api/goalseek` | Minimum-change Safe Path Finder (`maxExposure`) | `200`, `400`, `403`, `404`, `413`, `415`, `429` |
-| `POST` | `/api/compile` | Compile raw text (`heuristic` offline or optional `gemini`) | `200`, `400`, `403`, `413`, `415`, `429` |
+| `POST` | `/api/compile` | Compile raw text via deterministic offline parser | `200`, `400`, `403`, `413`, `415`, `429` |
 
 ---
 
@@ -270,7 +268,7 @@ npm start
 npm run dev
 ```
 
-Open **http://127.0.0.1:3005** in your browser. Set `GEMINI_API_KEY` in your environment (see [.env.example](.env.example)) only if you want to enable optional Cloud Gemini 4 Hydrogen compilation.
+Open **http://127.0.0.1:3005** in your browser.
 
 ### Reproducible Local Benchmarks (`npm run bench`)
 
@@ -303,8 +301,8 @@ ClauseSim ships with [render.yaml](render.yaml) and [Dockerfile](Dockerfile) (`n
 
 1. Push this repository to GitHub (`main` branch).
 2. In Render Dashboard, choose **New + → Blueprint** and connect your repository.
-3. Render automatically configures Docker runtime, `/readyz` readiness probe, `HOST=0.0.0.0`, `TRUST_PROXY=1`, and `NODE_ENV=production` (leave `GEMINI_API_KEY` blank for offline mode).
-4. After deploy, verify `GET /healthz` (`200`), `GET /readyz` (`200`), and `GET /api/health` (`200`, `cloudLlmEnabled: false` when offline).
+3. Render automatically configures Docker runtime, `/readyz` readiness probe, `HOST=0.0.0.0`, `TRUST_PROXY=1`, and `NODE_ENV=production`.
+4. After deploy, verify `GET /healthz` (`200`), `GET /readyz` (`200`), and `GET /api/health` (`200`).
 
 For Docker locally:
 
@@ -332,7 +330,7 @@ docker run --rm -p 3005:3005 -e HOST=0.0.0.0 -e TRUST_PROXY=0 clausesim
 
 ## Known Limitations
 
-- **Offline heuristic parser:** Handles common numbered penalty, late-fee, notice, renewal, deposit, refund, and IP clauses; complex multi-party legal prose requires manual review or optional structured LLM compilation.
+- **Offline heuristic parser:** Handles common numbered penalty, late-fee, notice, renewal, deposit, refund, and IP clauses; complex multi-party legal prose requires manual review.
 - **PDF extraction:** Zero-dependency browser extractor parses uncompressed and `FlateDecode` streams; scanned image-only or encrypted PDFs are rejected with an inline prompt to paste text instead.
 - **Stateless storage:** No database, user accounts, or multi-tenant storage (`MAX_CUSTOM_CONTRACTS = 25` FIFO in-memory cache).
 - **Legal disclaimer:** Technical safeguards and static statute overlays do **not** constitute legal advice or proof of regulatory compliance.

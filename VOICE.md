@@ -8,7 +8,7 @@
 1. **Precise over dramatic:** Name exact clause IDs, dollar deltas, day thresholds, and statute citations (`Cal. Civ. Code § 1950.5`, `Indian Contract Act, 1872 § 74`).
 2. **Transparent about limits:** Always distinguish *Contractual Exposure* from *Enforceable Exposure* and mark ungrounded citations explicitly (`Ungrounded Citation`).
 3. **Calm and verb-led:** Buttons state what happens next (`Apply Fair Counter-Proposal`, `Find Safe Path`, `Redact PII`, `Copy Link`, `Generate Redline Email`).
-4. **Honest privacy language:** Distinguish `Offline Local Mode: Data stays on this device` from `Cloud LLM Mode: Text is sent to Gemini API — redact PII first`.
+4. **Honest privacy language:** State plainly that `Offline Local Mode: Data stays on this device`.
 
 ## Error & Empty-State Rules
 - Say **what failed**, **why** (when safe to reveal), and **how to recover** (e.g., encrypted/scanned PDF asks the user to paste text instead; `No safe path within bounds` reports the exact number of states searched and target cap).

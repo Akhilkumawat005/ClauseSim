@@ -422,7 +422,6 @@ export function createClauseSimServer(opts: ServerOptions = {}): http.Server & {
           ok: true,
           engine: 'ClauseSim Deterministic AST Rule Engine v2.0',
           contractsLoaded: contractStore.size,
-          cloudLlmEnabled: Boolean(process.env.GEMINI_API_KEY),
           maxPostBytes: MAX_POST_BYTES,
         });
         return;
@@ -628,8 +627,6 @@ export function createClauseSimServer(opts: ServerOptions = {}): http.Server & {
         const body = safeJsonParse(raw) as {
           title?: string;
           rawText?: string;
-          mode?: 'auto' | 'gemini' | 'heuristic';
-          apiKey?: string;
           jurisdiction?: string;
         };
         if (typeof body.rawText !== 'string' || body.rawText.trim().length < 20) {
@@ -640,16 +637,14 @@ export function createClauseSimServer(opts: ServerOptions = {}): http.Server & {
           typeof body.title === 'string' && body.title.trim().length > 0
             ? body.title.trim().slice(0, 120)
             : undefined;
-        const { ast: rawAst, engineUsed, warning } = await compileContractText(body.rawText, {
+        const { ast: rawAst, engineUsed } = await compileContractText(body.rawText, {
           title: safeTitle,
-          mode: body.mode,
-          apiKey: typeof body.apiKey === 'string' ? body.apiKey : undefined,
         });
         const ast = storeCompiledContract(rawAst);
         const jurisdiction = parseJurisdiction(body.jurisdiction);
         const analysis = analyzeContract(ast, jurisdiction);
         const defaultEval = evaluateContract(ast, getDefaultInputs(ast), jurisdiction);
-        sendJson(res, 200, { contract: ast, analysis, defaultEval, engineUsed, warning });
+        sendJson(res, 200, { contract: ast, analysis, defaultEval, engineUsed });
         return;
       }
 
