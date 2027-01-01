@@ -74,7 +74,7 @@ flowchart LR
     STAT --> ENG
   end
 
-  UI -->|"POST /compile, /evaluate, /sweep2d, /goalseek"| SEC
+  UI -->|"POST /compile, /evaluate, /sweep1d, /sweep2d, /goalseek"| SEC
   SEC --> COMP
   AST --> ENG
   ENG -.->|"Ledger, Trace, State Path & Anomalies"| UI
@@ -189,17 +189,17 @@ Authoritative machine-readable status lives in [feature_list.json](feature_list.
 | `REQ-02` | Bounded Model Checker (Contradictions, Deadlocks, Penalty Cliffs) | `VERIFIED` |
 | `REQ-03` | Live Fair Counter-Proposal Redlines & Email Generator | `VERIFIED` |
 | `REQ-04` | Print-Ready Legal Risk Brief (`@media print`) | `IMPLEMENTED — NOT VERIFIED` *(mount & button verified live; OS print-preview PDF not opened in headless browser)* |
-| `REQ-05` | 2D Penalty Cliff Heatmap & 1D Sensitivity Curve | `VERIFIED` |
+| `REQ-05` | Batched 1D Sensitivity Curve & 2D Penalty Cliff Heatmap | `VERIFIED` |
 | `REQ-06` | Multi-Step Timeline & Cure-Window Deadlock Evaluation | `VERIFIED` |
-| `REQ-07` | Clause Blast-Radius Highlighting & Accessible State Graph | `IMPLEMENTED — NOT VERIFIED` *(strip & `Esc` verified live; `fitView` + node-dimming fix in `aad5e67` verified locally)* |
+| `REQ-07` | Clause Blast-Radius Highlighting & Accessible State Graph | `VERIFIED` *(0/6 nodes clipped at `1440×900` & `1000×800`; 3 highlighted / 3 dimmed verified live)* |
 | `REQ-08` | Strict Character-Offset Citation Grounding Verifier | `VERIFIED` |
 | `REQ-09` | Jurisdiction & Statutory Override Layer (CA, NY, EU, India 1872) | `VERIFIED` |
 | `REQ-10` | Goal-Seek Safe Path Finder (Min Normalized L1 Solver) | `VERIFIED` |
 | `REQ-11` | Side-by-Side Contract Comparison Mode | `VERIFIED` |
 | `REQ-12` | Client-Side File Drop (`.txt`/`.md`/`.pdf`) & Local PII Redaction | `VERIFIED` |
-| `REQ-13` | HTTP Hardening, CSP, Rate Limits, Log Sanitization, Probes & Shutdown | `VERIFIED` |
+| `REQ-13` | HTTP Hardening, CSP, Rate Limits, Log Sanitization, `HEAD`/`GET` Probes & Shutdown | `VERIFIED` |
 | `REQ-14` | Headless Chrome/Edge CDP E2E Smoke Suite | `BLOCKED` *(skipped inside restricted sandbox; run `npm run test:e2e` locally with Chrome/Edge)* |
-| `REQ-15` | Live Cloud Deployment (Render Blueprint) | `VERIFIED` *(live at `https://clausesim.onrender.com/`)* |
+| `REQ-15` | Live Cloud Deployment (Render Blueprint) | `VERIFIED` *(live at `https://clausesim.onrender.com/`, commit `1b19f50`)* |
 
 ---
 
@@ -218,7 +218,7 @@ Authoritative machine-readable status lives in [feature_list.json](feature_list.
 
 See [SECURITY.md](SECURITY.md) for the full threat model. Key built-in protections:
 - **AST & Solver Caps:** `MAX_AST_DEPTH = 32`, `MAX_RULES = 200`, `MAX_VARIABLES = 50`, `MAX_STATES = 100`, `MAX_TRANSITIONS = 300`, `MAX_SWEEP_STATES = 10_000`, `Number.isFinite()` checks, enum validation, and division-by-zero guards.
-- **HTTP Hardening:** `127.0.0.1` default host, socket timeouts (`headersTimeout = 10s`, `requestTimeout = 15s`, `keepAliveTimeout = 5s`), `100 KB` `POST` body cap (`413`), `Content-Type: application/json` check (`415`), same-origin `Origin` check (`403`), malformed URL/`Host`/URI guards (`400`), prototype-pollution key stripping (`__proto__`, `constructor`, `prototype`) on incoming `POST` bodies, per-IP rate limiting (`20 req/min` on `/api/compile`, `120 req/min` on other `POST` routes → `429` with `X-RateLimit-*` & `Retry-After`), CRLF-sanitized request logs, and sanitized `400`/`500` errors.
+- **HTTP Hardening:** `127.0.0.1` default host, socket timeouts (`headersTimeout = 10s`, `requestTimeout = 15s`, `keepAliveTimeout = 5s`), `100 KB` `POST` body cap (`413`), `Content-Type: application/json` check (`415`), same-origin `Origin` check (`403`), malformed URL/`Host`/URI guards (`400`), prototype-pollution key stripping (`__proto__`, `constructor`, `prototype`) on incoming `POST` bodies, per-IP rate limiting (`20 req/min` on `/api/compile`, `120 req/min` on other `POST` routes → `429` with `X-RateLimit-*` & `Retry-After`), `HEAD` support for `/` and probe endpoints, CRLF-sanitized request logs, and sanitized `400`/`500` errors.
 - **Bounded Memory & Zero Custom Persistence:** Custom compiled contracts are isolated under `custom-<uuid>` IDs (cannot overwrite built-in contracts) with `MAX_CUSTOM_CONTRACTS = 25` FIFO eviction. Custom pasted text is never persisted to `localStorage` or URL hash permalinks.
 - **CSP & Safe-DOM Gate:** Server sends `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`. CI rejects `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval(`, `new Function(`, and inline HTML `style="..."` across `shared/` and `client/src/`.
 
@@ -230,9 +230,9 @@ Canonical OpenAPI 3.1.0 contract: [contracts/openapi.json](contracts/openapi.jso
 
 | Method | Endpoint | Purpose | Key Status Codes |
 |---|---|---|---|
-| `GET` | `/healthz` | Process liveness probe (`Dockerfile` healthcheck) | `200` |
-| `GET` | `/readyz` | Readiness probe (Render `healthCheckPath`) | `200`, `503` (draining) |
-| `GET` | `/api/health` | Engine health, loaded contract count, and payload cap | `200` |
+| `GET`, `HEAD` | `/healthz` | Process liveness probe (`Dockerfile` healthcheck) | `200` |
+| `GET`, `HEAD` | `/readyz` | Readiness probe (Render `healthCheckPath`) | `200`, `503` (draining) |
+| `GET`, `HEAD` | `/api/health` | Engine health, loaded contract count, and payload cap | `200` |
 | `GET` | `/api/statutes` | Supported jurisdictions and statutory rules | `200` |
 | `GET` | `/api/contracts` | All contracts with baseline analysis & default evaluation | `200` |
 | `GET` | `/api/contracts/:id` | Single contract AST, analysis & evaluation | `200`, `400`, `404` |

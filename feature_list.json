@@ -36,7 +36,7 @@
       "id": "REQ-05",
       "title": "Batched 1D Sensitivity Curve & 2D Penalty Cliff Heatmap",
       "implementation": ["shared/schema.ts", "server/src/engine.ts", "server/src/index.ts", "client/src/app.ts", "scripts/bench.ts"],
-      "test": "npm test (21/21 incl. sweep1D + 413 cap) + npm run bench (p50 235.78 ms -> 15.83 ms, 16 -> 1 req/refresh); live deploy awaits push",
+      "test": "npm test (21/21 incl. sweep1D + 413 cap) + npm run bench (p50 235.78 ms -> 15.83 ms, 16 -> 1 req/refresh) + live POST /api/sweep1d verified on Render",
       "status": "VERIFIED"
     },
     {
@@ -107,7 +107,7 @@
       "id": "REQ-15",
       "title": "Live Cloud Deployment (Render Blueprint)",
       "implementation": ["Dockerfile", "render.yaml"],
-      "test": "Live https://clausesim.onrender.com/ verified through aad5e67 (/healthz 200, /readyz 200, 0 console errors); latest sweep1d/HEAD/1000px CSS patch awaits push",
+      "test": "Live https://clausesim.onrender.com/ verified at 1b19f50 (/healthz, /readyz, /api/health 200; 12/12 QA areas; 0 console or 4xx/5xx errors)",
       "status": "VERIFIED"
     }
   ]
